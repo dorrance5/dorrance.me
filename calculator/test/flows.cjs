@@ -59,18 +59,25 @@ const check = (name, ok, info) => { results.push({ name, ok: !!ok }); console.lo
   await page.reload();
   check('the calculation is still there after a reload', await read('#past') === '5 3/8 × 2 +' && await read('#now') === '1', await read('#past'));
 
-  // The menu: past answers, theme, the way home
-  await tap('C w2 + w3 × w4 ='); await tap('C w1 w0 −'); await page.tap('#menuB');
-  check('past answers list the whole calculation', (await page.innerText('#hist [data-h="0"]')).replace(/\s+/g, ' ').trim() === '2 + 3 × 4 = 14', await page.innerText('#hist [data-h="0"]'));
-  await page.tap('#hist [data-h="0"]');
-  check('a past answer goes into the open calculation', await tap('=') === '−4', await read('#now'));
-  await page.tap('#menuB');
+  // The menu: history, theme, the way home
+  const open = async (p = page) => { await p.tap('#menuB'); await p.waitForTimeout(400); };
+  await tap('C w2 + w3 × w4 ='); await tap('C w1 w0 −'); await open();
+  check('history lists the whole calculation', (await page.innerText('#rows [data-h="0"]')).replace(/\s+/g, ' ').trim() === '2 + 3 × 4 14', await page.innerText('#rows [data-h="0"]'));
+  await page.tap('#rows [data-h="0"]'); await page.waitForTimeout(400);
+  check('a past answer goes into the open calculation, and the menu closes', await tap('=') === '−4', await read('#now'));
+  await open();
   await page.tap('[data-theme="dark"]');
   check('Night turns on and is saved for every app', await page.evaluate(() => document.documentElement.dataset.mode === 'dark' && localStorage.getItem('theme') === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(21, 27, 27)'));
   await page.tap('[data-theme="light"]');
   check('Day turns back on', await page.evaluate(() => !document.documentElement.dataset.mode && getComputedStyle(document.body).backgroundColor === 'rgb(228, 230, 227)'));
-  check('the menu links to dorrance.me', await page.$eval('#menu a', a => new URL(a.href).pathname === '/'));
-  await page.tap('#menuX');
+  check('the menu links to dorrance.me', await page.$eval('#panel a', a => new URL(a.href).pathname === '/'));
+  await page.evaluate(() => { App.copied = ''; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { App.copied = t; } } }); });
+  await page.tap('#copyBtn');
+  check('Copy puts the calculations on the clipboard', await page.waitForFunction(() => App.copied, null, { timeout: 2000 }).then(() => page.evaluate(() => /^Calculations\n\n/.test(App.copied) && /\n2 \+ 3 × 4 = 14\n/.test(App.copied)), () => false), await page.evaluate(() => App.copied));
+  await page.tap('#wipeBtn');
+  check('Clear empties it', !!(await page.$('#rows .empty')) && await page.evaluate(() => localStorage.getItem('calculator.past') === '[]'));
+  await page.tap('#scrim', { position: { x: page.viewportSize().width - 8, y: 300 } }); await page.waitForTimeout(400);
+  check('a tap beside the menu closes it', await page.$eval('#panel', e => e.getBoundingClientRect().right <= 0 && getComputedStyle(e).visibility === 'hidden'));
 
   // Layout: every key on screen, at least 44 px, none over another, and the display clear of the keys. The phone's clock and
   // Lens's buttons may cover keys here; the owner chose full-size keys over keeping them clear (2026-12-24)

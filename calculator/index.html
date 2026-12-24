@@ -63,51 +63,70 @@ button{font:inherit;color:inherit;border:0;padding:0;margin:0;touch-action:manip
 .f{display:inline-flex;flex-direction:column;align-items:center;font-size:.5em;line-height:1.1;letter-spacing:0}
 .f b{font-weight:600;padding:0 .08em;min-width:.8em;text-align:center}
 .f b+b{border-top:max(1px,.06em) solid var(--ink)}
-#past .f,#aux .f,#menu .f{font-size:.66em}
-#past .f b+b,#aux .f b+b,#menu .f b+b{border-color:currentColor}
+#past .f,#aux .f{font-size:.66em}
+#past .f b+b,#aux .f b+b{border-color:currentColor}
 #now .f b:first-child{color:var(--num)}#now .f b+b{color:var(--den)}
 .gap{min-height:1.1em;border:2px dashed currentColor;border-radius:4px}
 #now .f b+b.gap{border:2px dashed currentColor;margin-top:.08em}
 .warn-gap .gap{background:var(--clr)}
 .w{margin-left:.12em}
-#menu{background:var(--disp);border-radius:14px;box-shadow:0 8px 40px #0007;overflow:auto;padding:0 16px 16px;z-index:5;-webkit-overflow-scrolling:touch}
-#menu header{position:sticky;top:0;background:var(--disp);display:flex;justify-content:space-between;align-items:center;padding:8px 0;font-size:19px;font-weight:600}
-#menu h2{font-size:15px;font-weight:600;margin:14px 0 6px}
-#menu p{font-size:15px;line-height:1.45;color:var(--soft)}
-.row{display:flex;flex-wrap:wrap;gap:6px}
-.t{min-height:44px;min-width:52px;padding:0 13px;border-radius:10px;background:var(--unit);font-size:16px;font-weight:500}
-a.t{display:inline-grid;place-items:center;color:inherit;text-decoration:none;margin-top:16px}
-.t[aria-pressed=true],.t.on{background:var(--op);color:var(--opi)}
-#hist .t{width:100%;margin-bottom:6px;background:var(--key);box-shadow:inset 0 0 0 1px var(--unit);display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px 8px;padding:7px 13px}
-#hist .t>span{display:inline-flex;align-items:center;gap:.14em}
-#hist .t>span:first-child{color:var(--soft)}
+/* the menu: history slides in from the left. Its look and colors are the site's (shared/base.css), Day and Night */
+.scrim{position:fixed;inset:0;z-index:7;background:rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .26s}
+.scrim.on{opacity:1;pointer-events:auto}
+.panel{--text:#1E2126;--muted:#60646C;--line:rgba(0,0,0,.1);--sheet:#fff;--chip:rgba(0,0,0,.05);--chip-line:rgba(0,0,0,.12);--sel:#E9F2FF;--sel-line:#0C66E4;--sel-text:#0C66E4;
+--danger:#FFECEB;--danger-line:rgba(201,55,44,.35);--danger-text:#AE2E24;
+position:fixed;top:0;bottom:0;left:0;z-index:8;width:min(350px,87vw);background:var(--sheet);color:var(--text);border-right:.5px solid var(--line);border-radius:0 22px 22px 0;
+font-family:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;padding-left:env(safe-area-inset-left,0px);
+transform:translateX(-101%);visibility:hidden;transition:transform .3s cubic-bezier(.3,.9,.25,1),visibility 0s .3s}
+html[data-mode=dark] .panel{--text:#E6E7E9;--muted:#A0A3A9;--line:rgba(255,255,255,.1);--sheet:#1E1F22;--chip:rgba(255,255,255,.06);--chip-line:rgba(255,255,255,.13);--sel:#1C2B41;--sel-line:#579DFF;--sel-text:#85B8FF;
+--danger:rgba(248,113,104,.16);--danger-line:rgba(248,113,104,.45);--danger-text:#FD9891}
+.panel.on{transform:none;visibility:visible;transition-delay:0s}
+.phead{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 14px) 14px 12px}
+.phead h2{flex:1;font-size:20px;font-weight:700}
+.phead button{height:44px;padding:0 14px;border-radius:14px;font-size:15px;font-weight:600;background:var(--chip);border:.5px solid var(--chip-line)}
+.phead .danger{background:var(--danger);border-color:var(--danger-line);color:var(--danger-text)}
+.panel button:active{filter:brightness(.92)}
+.ptheme{padding:0 14px 12px;border-bottom:.5px solid var(--line)}
+.label{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.seg{display:grid;grid-auto-columns:1fr;grid-auto-flow:column;gap:6px}
+.seg button{height:44px;border-radius:13px;font-size:15px;font-weight:600;background:var(--chip);border:.5px solid var(--chip-line)}
+.seg button.on{background:var(--sel);border-color:var(--sel-line);color:var(--sel-text)}
+.rows{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 14px}
+.row{display:block;width:100%;text-align:right;padding:11px 2px;background:none;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.row:last-child{border-bottom:0}
+.row:active{background:var(--chip)}
+.rexpr{font-size:14px;color:var(--muted);margin-bottom:3px;overflow-wrap:anywhere}
+.rres{display:flex;justify-content:flex-end;align-items:center;gap:.14em;font-size:26px;font-weight:450;line-height:1.1}
+.rres .f b+b{border-color:currentColor}
+.empty{text-align:center;padding:60px 24px;color:var(--muted);font-size:17px;line-height:1.5}
+.pfoot{padding:8px 14px calc(env(safe-area-inset-bottom,0px) + 12px);border-top:.5px solid var(--line)}
+.homelink{display:flex;justify-content:center}
+.homelink a{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);text-decoration:none;font-size:13px;font-weight:600;padding:8px 14px;border-radius:14px;border:.5px solid var(--chip-line);background:var(--chip)}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <div id="probe"></div><div id="full"></div>
+<div class="scrim" id="scrim"></div>
+<aside class="panel" id="panel" aria-label="History">
+ <div class="phead"><h2>History</h2><button id="copyBtn">Copy</button><button class="danger" id="wipeBtn">Clear</button></div>
+ <div class="ptheme" id="theme"></div>
+ <div class="rows" id="rows"></div>
+ <div class="pfoot" id="foot"></div>
+</aside>
 <main id="app">
  <section id="disp" aria-label="Display">
   <div class="line" id="past"><span></span></div>
   <div class="line" id="now"><span></span></div>
   <div class="line" id="aux"><span></span></div>
-  <button id="menuB" aria-label="Menu"><svg width="20" height="16" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M1 2h18M1 8h18M1 14h18"/></svg></button>
+  <button id="menuB" aria-label="History" aria-expanded="false"><svg width="20" height="16" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M1 2h18M1 8h18M1 14h18"/></svg></button>
  </section>
  <div class="pad" id="whole" role="group" aria-label="Whole number"></div>
  <div class="pad" id="nump" role="group" aria-label="Numerator"></div>
  <div id="bar"></div>
  <div class="pad" id="denp" role="group" aria-label="Denominator"></div>
  <div class="pad" id="ops" role="group" aria-label="Operations"></div>
- <section id="menu" role="dialog" aria-label="Menu" hidden>
-  <header>Menu <button class="t" id="menuX">Close</button></header>
-  <h2>Space for the phone's clock</h2><div class="row" id="space"></div>
-  <h2>Past answers</h2><div id="hist"></div>
-  <h2>Theme</h2><div class="row"><button class="t" data-theme="light">Day</button><button class="t" data-theme="dark">Night</button></div>
-  <h2>Laptop keys</h2>
-  <p>3 Space 1 / 4 types 3 1/4. 1 / 4 types 1/4. Use + and − as usual, * to multiply, D to divide, N for ±, Enter for =, Backspace to undo a key and Esc to clear. The / on a number pad also divides.</p>
-  <a class="t" href="../">&lsaquo; dorrance.me</a>
- </section>
  <div id="say" role="status" style="width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
 </main>
 
@@ -117,7 +136,7 @@ a.t{display:inline-grid;place-items:center;color:inherit;text-decoration:none;ma
 const $=q=>document.querySelector(q),C=Core;
 const store={get(k,d){try{const v=localStorage.getItem('calculator.'+k);return v===null?d:JSON.parse(v,(_,x)=>typeof x==='string'&&/^-?\d+n$/.test(x)?BigInt(x.slice(0,-1)):x)}catch{return d}},
  set(k,v){try{localStorage.setItem('calculator.'+k,JSON.stringify(v,(_,x)=>typeof x==='bigint'?x+'n':x))}catch{}}};
-let s=store.get('state',null)||C.fresh(),undo=[],hist=store.get('past',[]),space=store.get('space','auto'),msg='';
+let s=store.get('state',null)||C.fresh(),undo=[],hist=store.get('past',[]),msg='';
 
 /* ---- keys ---- */
 const bs='<svg width="27" height="20" viewBox="0 0 27 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 1.5h14a2.5 2.5 0 0 1 2.5 2.5v12a2.5 2.5 0 0 1-2.5 2.5H9L1.5 10zM13 7l6 6M19 7l-6 6"/></svg>';
@@ -143,7 +162,7 @@ function go(k){
  else if(k==='⌫'){if(undo.length)s=undo.pop();else if(!C.isEmpty(s.e)||s.chain.length)s=C.fresh()}
  else{const r=C.press(s,k);
   if(r?.err)msg=r.err;
-  else if(r){undo.push(s);if(undo.length>300)undo.shift();s=r.s;if(r.rec){hist.unshift(r.rec);hist.length=Math.min(hist.length,30);store.set('past',hist)}}}
+  else if(r){undo.push(s);if(undo.length>300)undo.shift();s=r.s;if(r.rec){hist.unshift(r.rec);hist.length=Math.min(hist.length,200);store.set('past',hist)}}}
  store.set('state',s);draw(k);
 }
 /* ---- drawing ---- */
@@ -184,11 +203,9 @@ function corner(W,H){
  const apple=/iPhone|iPad|Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1;
  const lo=Math.min(W,H),hi=Math.max(W,H),duo=lo/hi>.6&&hi<1000;
  let w=0,h=0,full=0;
- if(space==='off'){}
- else if(space!=='auto'){w=Math.max(84,i.r);h=+space}
- else if(duo&&(i.t||i.r||(app&&apple))){w=i.r||84;h=i.t||72}
+ if(duo&&(i.t||i.r||(app&&apple))){w=i.r||84;h=i.t||72}
  else full=i.t;
- const wantR=duo||space!=='auto'?0:i.r;
+ const wantR=duo?0:i.r;
  return{w,h,full,l:i.l,b:Math.min(i.b,20),r:wantR};
 }
 let last='';
@@ -229,7 +246,6 @@ function layout(){
  $('[data-k="="]').classList.toggle('s2',cols===2);
  document.body.style.setProperty('--g',g+'px');
  $('#app').style.height=Math.max(VH,Math.ceil(y1+Math.max(M,c.b)))+'px';
- const m=$('#menu').style,mt=c.w?c.h+4:y0;m.top=mt+'px';m.left=x0+'px';m.width=Math.min(W,520)+'px';m.maxHeight=(VH-mt-Math.max(M,c.b))+'px';
  nowMax=Math.min(96,B.disp[3]*.42,B.disp[2]*.24);
  document.querySelectorAll('#disp,.pad,#bar').forEach(e=>e.pinned=e.getAttribute('style'));
  document.body.dataset.mode=mode;draw();
@@ -246,32 +262,34 @@ $('#app').addEventListener('contextmenu',e=>{if(e.target.closest('.k'))e.prevent
 function flash(b){b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),110)}
 addEventListener('keydown',e=>{
  if(e.metaKey||e.ctrlKey||e.altKey)return;
- if(!$('#menu').hidden){if(e.key==='Escape')menu(false);return}
+ if(menuOpen()){if(e.key==='Escape')menu(false);return}
  const f=document.activeElement;if((e.key==='Enter'||e.key===' ')&&f&&f.tagName==='BUTTON'){downAt=0;return}
  const at=s.e.val?'w':s.at;
  let k=/^[0-9]$/.test(e.key)?at+e.key:e.code==='NumpadDivide'?'÷':{'+':'+','-':'−','*':'×',x:'×',d:'÷','÷':'÷',n:'±','=':'=',Enter:'=',Backspace:'⌫',Escape:'C','.':'.',' ':' ','/':'/'}[e.key.length===1?e.key.toLowerCase():e.key];
  if(!k)return;e.preventDefault();const b=document.querySelector(`[data-k="${k}"]`);if(b)flash(b);go(k);
 });
-/* ---- menu ---- */
-function menu(open){$('#menu').hidden=!open;if(open){drawMenu();$('#menuX').focus()}else $('#menuB').focus({preventScroll:true}),$('#menuB').blur()}
-$('#menuB').onclick=()=>menu(true);$('#menuX').onclick=()=>menu(false);
-addEventListener('pointerdown',e=>{if(!$('#menu').hidden&&!e.target.closest('#menu')){e.preventDefault();e.stopPropagation();setTimeout(()=>menu(false),0)}},true);
-function drawMenu(){
- $('#space').innerHTML=[['auto','Automatic'],['off','None'],['56','Small'],['80','Medium'],['110','Large']].map(([v,t])=>`<button class="t" data-s="${v}" aria-pressed="${v===space}">${t}</button>`).join('');
- $('#hist').innerHTML=hist.length?hist.map((h,i)=>`<button class="t" data-h="${i}"><span>${terms(h.chain)}${val(h.b)} =</span><span>${val(h.r)}</span></button>`).join('')+'<button class="t" id="wipe" style="width:auto">Delete past answers</button>':'<p>None yet. Tap one here later to use it again.</p>';
-}
-$('#menu').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
- if(b.dataset.theme)App.setTheme(b.dataset.theme);
- if(b.dataset.s){space=b.dataset.s;store.set('space',space);drawMenu();last='';layout()}
- if(b.id==='wipe'){hist=[];store.set('past',hist);drawMenu()}
- if(b.dataset.h){undo.push(s);const r=hist[b.dataset.h].r;s={...s,expr:null,at:'w',e:{val:{v:r.v}}};msg='';store.set('state',s);draw('h');menu(false)}
-});
+/* ---- the menu: history, theme, the way home ---- */
+const menuOpen=()=>$('#panel').classList.contains('on');
+function menu(open){$('#panel').classList.toggle('on',open);$('#scrim').classList.toggle('on',open);$('#menuB').setAttribute('aria-expanded',open);$('#menuB').blur();if(open)drawHist()}
+$('#menuB').onclick=()=>menu(!menuOpen());$('#scrim').onclick=()=>menu(false);
+const plain=v=>{const o=C.pieces(v);return(o.neg?'−':'')+[o.w>0n||!o.n?big(o.w):'',o.n?o.n+'/'+o.d:''].filter(Boolean).join(' ')};
+const said1=h=>h.chain.map(x=>plain(x.v)+' '+x.op+' ').join('')+plain(h.b.v);
+function drawHist(){$('#rows').innerHTML=hist.map((h,i)=>`<button class="row" data-h="${i}"><div class="rexpr">${said1(h)}</div><div class="rres">${val(h.r)}</div></button>`).join('')
+ ||'<div class="empty">Nothing yet.<br>Answers land here when you press&nbsp;=</div>'}
+$('#rows').onclick=e=>{const b=e.target.closest('.row');if(!b)return;
+ undo.push(s);s={...s,expr:null,at:'w',e:{val:{v:hist[b.dataset.h].r.v}}};msg='';store.set('state',s);draw('h');menu(false)};
+$('#copyBtn').onclick=async()=>{if(!hist.length)return App.toast('Nothing to copy yet');
+ const ok=await App.copy(['Calculations','',...hist.map(h=>said1(h)+' = '+plain(h.r.v)).reverse()].join('\n'));
+ App.toast(ok?`Copied ${hist.length} calculation${hist.length>1?'s':''}`:"Couldn't reach the clipboard")};
+$('#wipeBtn').onclick=()=>{if(!hist.length)return App.toast('History is already empty');hist=[];store.set('past',hist);drawHist();App.toast('History cleared')};
+$('#theme').onclick=e=>{const b=e.target.closest('[data-theme]');if(b)App.setTheme(b.dataset.theme)};
 try{draw()}catch{s=C.fresh();hist=[]}
 layout();
 /* the site's shared parts: the theme setting, the offline cache and the update notice */
 const tint=()=>document.querySelectorAll('meta[name=theme-color]').forEach(m=>m.content=getComputedStyle(document.documentElement).getPropertyValue('--bg'));
 new MutationObserver(tint).observe(document.documentElement,{attributeFilter:['data-mode']});
 App.init({aurora:false});tint();
+$('#theme').innerHTML=App.themeSegHTML();$('#foot').innerHTML=App.homeLinkHTML();
 </script>
 </body>
 </html>

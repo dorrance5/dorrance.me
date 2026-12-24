@@ -25,7 +25,7 @@ const server = http.createServer((q, r) => {
     await p.waitForTimeout(150);
     await p.screenshot({ path: path.join(out, `${name}-${colorScheme}-typing.png`) });
     await p.click('[data-k="="]');
-    if (name === 'closed') await p.click('#menuB');
+    if (/^(closed|lens|lensSideways)$/.test(name)) { await p.click('#menuB'); await p.waitForTimeout(400); }
     await p.screenshot({ path: path.join(out, `${name}-${colorScheme}-answer.png`) });
     await c.close();
   }
