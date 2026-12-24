@@ -6,7 +6,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { duo, keyboard } = require('../../test/devices.cjs');
+const { duo, wholeScreen, keyboard } = require('../../test/devices.cjs');
 
 const root = path.join(__dirname, '..', '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
@@ -512,6 +512,42 @@ const check = (name, ok, info) => { results.push({ name, ok: !!ok }); console.lo
     const a = await p.evaluate(() => { const e = document.getElementById('tabRoom'); return [e.id, e.name, e.autocomplete, e.placeholder, e.getAttribute('aria-label')].join('|'); });
     check('location field has no "name" in id, name, placeholder or aria-label', !/name/i.test(a) && /off/.test(a), a);
     miss.push(...await require('../../test/tap44.cjs')(p)); check('shared controls in the location sheet keep a 44px tap area', miss.length === 0, miss);
+    await c.close();
+  }
+
+  // A half-typed fraction never leaves its whole number behind: 5 3/_ is not 5
+  {
+    const c = await browser.newContext({ viewport: duo.closed, isMobile: true, hasTouch: true, serviceWorkers: 'block' }), p = await c.newPage();
+    await p.goto(base);
+    const k = async (...ks) => { for (const x of ks) await p.tap(`#kp [data-key="${x}"]`); };
+    const at = () => p.evaluate(() => { const t = TVM.doc.tabs.find(t => t.id === TVM.doc.current); return { v: t.mount.holesToTop, open: Keypad.isOpen, toast: document.querySelector('.toast.on')?.textContent, live: document.querySelector('#kpName .live')?.textContent }; });
+    await p.tap('[data-k="mount.holesToTop"]');
+    await k('5', 'n3', 'done');
+    let r = await at();
+    check('Done waits for a half-typed fraction and says so', r.open && r.toast === 'Finish the fraction' && r.live === 'Finish the fraction', r);
+    await k('next');
+    check('the arrows wait too', (await p.textContent('#kpVal')).startsWith('5'), await p.textContent('#kpVal'));
+    await k('d8', 'done');
+    r = await at();
+    check('finishing it saves 5 3/8 and closes', r.v === 5.375 && !r.open, r);
+    await p.tap('[data-k="mount.holesToTop"]');
+    await k('5', 'n3');
+    await p.evaluate(() => document.querySelector('#shotBtn').click());
+    r = await at();
+    check('leaving it another way blanks the field', r.v === null && !r.open, r);
+    await c.close();
+  }
+
+  // Screenshot mode on the Duo's whole screen (Lens, home screen apps): its controls stay clear of the strip and of Lens's buttons
+  for (const [pose, d] of Object.entries(wholeScreen)) for (const zoom of [1, .9]) {
+    const z = 1 / zoom, viewport = { width: Math.round(d.width * z), height: Math.round(d.height * z) };
+    const c = await browser.newContext({ viewport, isMobile: true, hasTouch: true, serviceWorkers: 'block' }), p = await c.newPage();
+    await p.goto(base); await p.tap('#shotBtn');
+    const hit = await p.evaluate(({ zones, z }) => [...document.querySelectorAll('#shotX, #shotVw button, #shotCap b')].filter(e => {
+      const r = document.createRange(); r.selectNodeContents(e); const b = e.matches('b') ? r.getBoundingClientRect() : e.getBoundingClientRect();
+      return zones.some(q => b.right > q.left * z && b.left < (q.right || 1e4) * z && b.bottom > (q.top || 0) * z && b.top < q.bottom * z);
+    }).map(e => e.id || e.textContent), { zones: [d.strip, ...(d.buttons ? [d.buttons] : [])], z });
+    check(`${pose} ${viewport.width}×${viewport.height} whole screen: screenshot mode's controls are clear of the strip`, hit.length === 0, hit);
     await c.close();
   }
 

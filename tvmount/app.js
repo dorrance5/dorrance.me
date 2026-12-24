@@ -109,9 +109,18 @@
     else { syncKeypad(); return; }
     update();
   }
-  // Leaving a field saves a fraction that was held back while typing, like 3/2.
+  // A fraction missing its top or bottom number, like 5 3/_. Done, the arrows and the other fields wait until it is finished.
+  const halfTyped = () => !!kp.path && Number.isNaN(Keypad.value(true));
+  function holdHalf() {
+    if (!halfTyped()) return false;
+    buzz(20); toast('Finish the fraction');
+    return true;
+  }
+  // Leaving a field saves a fraction that was held back while typing, like 3/2. One left half typed another way, like
+  // changing the location, blanks the field: its whole number alone would give a wrong drill height.
   function commitKp() {
     if (!kp.path) return false;
+    if (halfTyped()) { set(tab(), kp.path, null); persist(); return true; }
     const v = Keypad.value(true);
     if (!isNum(v) || v === get(tab(), kp.path)) return false;
     set(tab(), kp.path, v); persist();
@@ -126,10 +135,11 @@
     if (kp.path) scroller().style.paddingBottom = (Keypad.height + 16) + 'px';
   }
   function openKeypad(path) {
+    if (holdHalf()) return;
     const first = !kp.path, changed = commitKp();
     kp.path = path;
     // millimeters have no fractions
-    Keypad.open({ value: get(tab(), path), frac: !inMm(path), unit: inMm(path) ? ' mm' : '"', input: kpInput, done: closeKeypad, step: stepField });
+    Keypad.open({ value: get(tab(), path), frac: !inMm(path), unit: inMm(path) ? ' mm' : '"', input: kpInput, done: () => { if (!holdHalf()) closeKeypad(); }, step: stepField });
     if (changed) render(); else { renderForm(); syncKeypad(); }
     if (first) padForKeypad();
     reveal(path);
@@ -147,9 +157,10 @@
   const reveal = path => Keypad.reveal(document.querySelector(`#form [data-k="${path}"]`), scroller());
   function syncKeypad() {
     if (!kp.path) return;
-    Keypad.sync(label(kp.path), r && r.ok ? 'Drill ' + fmt(r.m.hole) + ' ' + r.rows[0].sub : '');
+    Keypad.sync(label(kp.path), halfTyped() ? 'Finish the fraction' : r && r.ok ? 'Drill ' + fmt(r.m.hole) + ' ' + r.rows[0].sub : '');
   }
   function stepField(dir) {
+    if (holdHalf()) return;
     const keys = [...document.querySelectorAll('#form [data-k]')].map(b => b.dataset.k);
     const i = keys.indexOf(kp.path), next = keys[i + dir];
     if (next) openKeypad(next); else if (dir > 0) closeKeypad();
@@ -352,7 +363,7 @@
     }
     const sz = e.target.closest('[data-size]');
     if (sz) { t.tv.size = +sz.dataset.size; buzz(6); update(); return; }
-    if (e.target.closest('[data-addstud]')) { t.studs.list.push(null); openKeypad('studs.list.' + (t.studs.list.length - 1)); return; }
+    if (e.target.closest('[data-addstud]')) { if (holdHalf()) return; t.studs.list.push(null); openKeypad('studs.list.' + (t.studs.list.length - 1)); return; }
     const del = e.target.closest('[data-delstud]');
     if (del) { const i = +del.dataset.delstud; if (kp.path && kp.path.startsWith('studs.list.')) closeKeypad(); t.studs.list.splice(i, 1); update(); return; }
     if (e.target.closest('[data-fillstuds]')) { fillStuds(); return; }
