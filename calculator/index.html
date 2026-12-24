@@ -18,25 +18,19 @@
 <link rel="stylesheet" href="../shared/base.css">
 <title>Calculator</title>
 <style>
-/* --strip: iPhone Duo's upright status strip (camera, clock, battery) in the top right corner, when a browser draws the
-   page under it (Lens; Safari keeps the page 84 px narrower instead). iOS reports it as an inset along the whole right
-   edge, but it is only about 205 px tall: the display keeps clear of it and the keypad below keeps the full width.
-   A page of exactly the whole screen (wholeScreen in test/devices.cjs) has the strip over it even if the browser reports no
-   inset: closed 466 x 678, open sideways 951 x 669 (there it is only about 110 px tall), open upright 669 x 951 (iOS then
-   reports it as a top inset of 82). Safari's pages are smaller, so these rules leave them alone. */
-:root{--strip:env(safe-area-inset-right,0px);--pt:calc(env(safe-area-inset-top,0px) + 8px);--pb:calc(env(safe-area-inset-bottom,0px) + 10px);--gap:6px;--sub:4px}
-@media (width:466px) and (min-height:600px){:root{--strip:max(84px,env(safe-area-inset-right,0px))}}
-@media (width:951px) and (min-height:640px){:root{--strip:max(84px,env(safe-area-inset-right,0px))}}
-@media (display-mode:standalone){:root{--pt:calc(env(safe-area-inset-top,0px) + 20px)}}   /* below the haze iOS 26.1 puts behind the status bar */
-@media (width:669px) and (min-height:900px){:root{--pt:calc(max(82px,env(safe-area-inset-top,0px)) + 8px)}}
+/* The Duo's status strip over the top right corner: shared/base.css (--strip, --band, --top). On the home screen the display
+   keeps clear of it and the keypad below takes the full width. In a browser the whole right side stays clear, because
+   Lens's round buttons would cover the operators. */
+:root{--pt:calc(var(--top) + 8px);--pb:calc(env(safe-area-inset-bottom,0px) + 10px);--gap:6px;--sub:4px}
+@media (display-mode:standalone){:root{--band:0px;--pt:calc(var(--top) + 20px)}}   /* below the haze iOS 26.1 puts behind the status bar */
 
 #app{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;position:relative;z-index:2;
   padding:var(--pt) 8px var(--pb) calc(env(safe-area-inset-left,0px) + 8px)}
 
 /* ---- display ---- */
 .disp{flex:1 1 0;display:flex;flex-direction:column;justify-content:flex-end;position:relative;text-align:right;margin:0;padding:10px 16px;
-  font-variant-numeric:tabular-nums;overflow:hidden;margin-right:var(--strip);
-  min-height:max(118px,min(208px - var(--pt),var(--strip) * 99))}   /* with a strip, reach its bottom so no key is under it */
+  font-variant-numeric:tabular-nums;overflow:hidden;margin-right:calc(var(--strip) - var(--band));
+  min-height:max(118px,min(44.7vw - var(--pt),(var(--strip) - var(--band)) * 99))}   /* beside the strip, reach its bottom so no key is under it */
 .expr{color:var(--muted);font-size:16px;line-height:20px;min-height:20px;margin-left:52px;white-space:nowrap;overflow:hidden;direction:rtl}
 .expr bdi{direction:ltr;unicode-bidi:isolate}
 .value{font-size:52px;font-weight:350;line-height:1;letter-spacing:-.02em;margin:6px 0 8px;white-space:nowrap}
@@ -110,8 +104,6 @@
 /* short upright screens (Duo closed in Safari 588, split 579): the keypad keeps 404 px, the display gets the rest */
 @media (orientation:portrait) and (max-height:620px){.pad{flex:none;height:404px}}
 @media (max-width:374px){:root{--gap:5px;--sub:3px}}
-/* closed with the strip over the page: the display ends at the strip's bottom edge, the keypad takes the rest */
-@media (width:466px) and (min-height:600px){.disp{flex:none}.pad{flex:1 1 0;height:auto}}
 /* history stays open on the left */
 @media (orientation:landscape) and (min-width:800px) and (min-height:501px){
   .panel{transform:none;visibility:visible;width:min(320px,34vw);border-radius:0;transition:none}
@@ -125,7 +117,7 @@
 @media (orientation:landscape) and (min-width:1100px) and (min-height:501px){#app{padding-left:max(12px,(100vw - 320px - 860px) / 2);padding-right:max(12px,(100vw - 320px - 860px) / 2)}.disp{flex:0 0 160px}.value{font-size:52px}}   /* a computer: keys stop growing */
 /* a regular phone sideways: numerator and denominator side by side, so the keys keep about 44 px */
 @media (max-height:500px){
-  :root{--gap:5px;--sub:5px;--pt:calc(env(safe-area-inset-top,0px) + 5px);--pb:max(5px,env(safe-area-inset-bottom,0px) - 8px)}
+  :root{--gap:5px;--sub:5px;--band:0px;--pt:calc(env(safe-area-inset-top,0px) + 5px);--pb:max(5px,env(safe-area-inset-bottom,0px) - 8px)}
   #app{gap:5px;padding-right:calc(env(safe-area-inset-right,0px) + 8px)}
   .disp{flex:none;height:60px;min-height:0;margin-right:0;padding:5px 14px 5px 64px;display:grid;grid-template-columns:1fr auto;grid-template-rows:1fr 18px;column-gap:14px;align-items:center;border-radius:16px}
   .menu{top:7px;left:8px}

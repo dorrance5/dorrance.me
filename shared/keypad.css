@@ -1,7 +1,7 @@
 /* The on-screen keypad (shared/keypad.js) of TV Mount, Converter and Triangle: whole numbers on the left, numerator
    over denominator on the right, like Calculator. Only those three apps load this file. Each app places the keypad on
    a wide screen in its own styles (TV Mount over its form, Converter and Triangle under the pane with the fields). */
-.kp{position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--bg);border-top:.5px solid var(--line);padding:8px 8px calc(env(safe-area-inset-bottom,0px) + 8px);box-shadow:0 -10px 30px rgba(0,0,0,.14);animation:up .16s ease-out}
+.kp{position:fixed;left:0;right:var(--band);bottom:0;z-index:8;background:var(--bg);border-top:.5px solid var(--line);padding:8px 8px calc(env(safe-area-inset-bottom,0px) + 8px);box-shadow:0 -10px 30px rgba(0,0,0,.14);animation:up .16s ease-out}
 .kp-in{max-width:560px;margin:0 auto}
 .kp-top{display:flex;align-items:center;gap:10px;padding:0 4px 8px;min-height:40px}
 .kp-name{font-size:13px;font-weight:700;color:var(--muted);line-height:1.2;flex:1;min-width:0}

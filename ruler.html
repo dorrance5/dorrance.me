@@ -109,6 +109,8 @@ addEventListener('resize', show);
 visualViewport && visualViewport.addEventListener('resize', show);
 visualViewport && visualViewport.addEventListener('scroll', show);
 show(); draw();
+// a home screen app gets its safe areas a moment after the page loads, with no event
+[300, 1000, 2500].forEach(t => setTimeout(show, t));
 </script>
 </body>
 </html>

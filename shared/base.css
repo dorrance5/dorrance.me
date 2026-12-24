@@ -44,6 +44,23 @@
   color-scheme:dark;
 }
 
+/* iPhone Duo with the page on the whole screen (sizes: wholeScreen in test/devices.cjs). In a home screen app iOS draws its
+   upright status strip (camera, clock, battery) over the page's top right corner and reports it as a right inset of 84. In the
+   Lens browser the camera covers that corner and Lens's round buttons the bottom right, but the insets read 0, so there the
+   page's size decides. In vw, because Lens also zooms the page to 90%.
+     --strip  how far from the right edge the top corner is covered: the header keeps clear of it
+     --band   the same for the whole height: the page and its sheets stop short of it, as Safari does by itself
+     --top    what to keep clear at the top edge
+   An app that wants the space beside the strip sets --band:0px itself and keeps its top right corner clear (Calculator). */
+:root{--strip:env(safe-area-inset-right,0px);--band:0px;--top:env(safe-area-inset-top,0px)}
+/* closed: 466 wide, 518 at 90% (Safari 382) */
+@media (min-width:450px) and (max-width:590px) and (pointer:coarse){:root{--strip:max(18.1vw,env(safe-area-inset-right,0px));--band:var(--strip)}}
+/* open sideways: 951 x 669, 1057 x 721 at 90% (Safari 951 x 601). The strip ends with the header there, so only Lens's buttons need the band */
+@media (min-width:930px) and (max-width:1100px) and (max-aspect-ratio:3/2) and (orientation:landscape) and (pointer:coarse){:root{--strip:max(8.9vw,env(safe-area-inset-right,0px));--band:var(--strip)}}
+@media (min-width:930px) and (display-mode:standalone){:root{--band:0px}}
+/* open upright: 669 x 951 (Safari 669 x 735). The strip lies along the top */
+@media (min-width:660px) and (max-width:743.5px) and (min-height:900px) and (pointer:coarse){:root{--top:max(12.3vw,env(safe-area-inset-top,0px))}}
+
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
@@ -57,7 +74,7 @@ html,body{height:100%;margin:0}
 body{
   background:var(--bg); color:var(--text); font-family:var(--ui);
   display:flex; flex-direction:column; overflow:hidden;
-  touch-action:manipulation; -webkit-user-select:none; user-select:none;
+  touch-action:manipulation; -webkit-user-select:none; user-select:none; padding-right:var(--band);
   -webkit-font-smoothing:antialiased;
 }
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
@@ -65,7 +82,7 @@ input,textarea,select{font:inherit;color:inherit;-webkit-user-select:text;user-s
 a{color:inherit;text-decoration:none}
 
 /* header */
-header{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 12px;position:relative;z-index:2}
+header{display:flex;align-items:center;gap:10px;padding:calc(var(--top) + 10px) calc(var(--strip) - var(--band) + 14px) 12px 14px;position:relative;z-index:2}
 header h1{font-size:20px;font-weight:700;margin:0;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .round{height:46px;min-width:46px;border-radius:16px;background:var(--tile);border:.5px solid var(--tile-line);box-shadow:var(--tile-shadow);display:grid;place-items:center;font-size:18px;font-weight:600;transition:transform .08s;padding:0}
 .round:active{transform:scale(.94)}
@@ -126,8 +143,8 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 html.kb .kb-pad::after{content:'';display:block;flex:none;grid-column:1/-1;height:max(calc(var(--vvh,100%) * .4),calc(100vh - var(--vvh,100vh)))}
 
 /* sheets */
-.backdrop{position:fixed;left:0;right:0;top:var(--vvt,0px);height:var(--vvh,100%);overscroll-behavior:contain;background:rgba(0,0,0,.4);box-sizing:content-box;border-bottom:100vh solid transparent;border-bottom-width:100lvh;display:flex;align-items:flex-end;z-index:10;animation:fade .15s}
-.backdrop.top{align-items:flex-start;padding:calc(env(safe-area-inset-top,0px) + 56px) 12px 0}
+.backdrop{position:fixed;left:0;right:0;top:var(--vvt,0px);height:var(--vvh,100%);overscroll-behavior:contain;background:rgba(0,0,0,.4);box-sizing:content-box;border-bottom:100vh solid transparent;border-bottom-width:100lvh;display:flex;align-items:flex-end;z-index:10;animation:fade .15s;padding-right:var(--band)}
+.backdrop.top{align-items:flex-start;padding:calc(var(--top) + 56px) calc(var(--band) + 12px) 0 12px}
 .sheet{background:var(--sheet);border:.5px solid var(--line);width:100%;max-width:560px;margin:0 auto;border-radius:22px 22px 0 0;padding:20px 16px calc(env(safe-area-inset-bottom,0px) + 16px);animation:up .2s ease-out;max-height:85dvh;max-height:min(85dvh,calc(var(--vvh,100dvh) - 12px));overflow-y:auto;overscroll-behavior:contain}
 .top .sheet{border-radius:22px;padding-bottom:16px;max-height:min(85dvh,calc(var(--vvh,100dvh) - 68px - env(safe-area-inset-top,0px)))}
 /* keyboard up: a top sheet moves up to the top edge so its buttons clear the keyboard on the closed phone (about 306px shows) */
