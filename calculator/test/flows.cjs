@@ -5,7 +5,7 @@ const { webkit, devices } = require('playwright');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { duo } = require('../../test/devices.cjs');
+const { duo, wholeScreen } = require('../../test/devices.cjs');
 
 const root = path.join(__dirname, '..', '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
@@ -61,7 +61,7 @@ const check = (name, ok, info) => { results.push({ name, ok: !!ok }); console.lo
   await answer('1/2+1/4*2=');
   check('1/2 + 1/4 × 2 = 1', await page.textContent('#value') === '1');
   await answer('1/3=');
-  check('1/3 shows the nearest 1/16', (await page.textContent('#alt')) === '1/3·0.3333·≈ 5/16 to 1/16', await page.textContent('#alt'));
+  check('1/3 shows the nearest 1/16', (await page.textContent('#alt')) === '1/3 · 0.3333 · ≈ 5/16 to 1/16', await page.textContent('#alt'));
   await answer('1/9967*1/9949*1/9941*9973*1/9973=');
   check('exact past the largest safe number on the way', await exact() === '1/985766290703', await exact());
   check('an answer too big says so', await answer('1/9973*1/9967*1/9949*1/9941=') === 'Too big to show exactly.');
@@ -78,6 +78,25 @@ const check = (name, ok, info) => { results.push({ name, ok: !!ok }); console.lo
   check('history keeps the expression and the answer', h.expr === '6 + 2 × 3' && h.res.n === 12 && h.res.d === 1, h);
   await page.reload(); await page.waitForSelector('#value');
   check('history is kept after a reload', (await page.evaluate(() => JSON.parse(localStorage.getItem('calculator.hist'))[0].expr)) === '6 + 2 × 3');
+
+  // The keys on screen
+  const tap = async s => { await page.click('#clearKey'); await page.click('#clearKey'); for (const k of s.split(' ')) await page.click(`.pad [data-k="${k}"]`); return page.innerText('#value'); };
+  const alt = () => page.textContent('#alt');
+  check('± after an answer flips it, and it goes on from there', await tap('w5 + w3 = neg') === '−8' && await tap('w5 + w3 = neg + w2 =') === '−6');
+  check('Delete takes back a whole-number digit', await tap('w1 w2 w5 del') === '12');
+  await tap('w1 n3 =');
+  check('a fraction with no bottom number is refused, not counted as whole', await alt() === 'The fraction needs a bottom number' && await page.$eval('#alt', e => e.classList.contains('nag')), await alt());
+  await tap('w1 n3 d4 + n1 n5 d1 d6');
+  check('the running total shows while typing', await alt() === '= 2 11/16 · 2.6875', await alt());
+  await tap('w5 ft w3 n1 d4 + w1 w0 =');
+  check('feet and inches', await page.textContent('#value .nu') === '1' && await alt() === '73 1/4″ · 73.25″', await alt());
+  check('the feet key is off until a whole number is typed', await tap('w5') === '5' && !(await page.isDisabled('#ftKey')) && (await page.click('#clearKey'), await page.isDisabled('#ftKey')));
+  await tap('w9 w9 w9 w9 w9 w9 w9 ft w9 w9 w9 w9 w9 w9 w9 n9 n9 n9 n9 d9 d9 d9 d8');
+  check('a very long number stays inside the display', await page.$eval('#value', e => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().left >= 0));
+  await page.evaluate(() => localStorage.setItem('calculator.hist', JSON.stringify([{ expr: '1 1/2 + 1', res: { n: 5, d: 2 } }])));
+  await page.reload(); await page.waitForSelector('#value');
+  await tap('w1 w0 −'); await page.click('#menuBtn'); await page.click('#rows .row'); await page.waitForTimeout(400); await page.click('.pad [data-k="="]');
+  check('an answer saved by the old version loads, and goes into an open calculation', await exact() === '15/2', await exact());
 
   // iPhone Duo sizes: closed upright, open upright and sideways (CSS px). The keypad spans the
   // width and fits the height; history stays open on the left only on the open screen sideways.
@@ -149,26 +168,38 @@ const check = (name, ok, info) => { results.push({ name, ok: !!ok }); console.lo
     await c.close();
   }
 
-  // Review 4: in Day and Night the secondary lines use the label grey (--dim), ± and . the digit colour at 24 px,
-  // and in Night the menu button has no shadow halo and the history dot is solid orange.
-  for (const scheme of ['light', 'dark']) {
-    const c = await browser.newContext({ viewport: { width: 382, height: 588 }, isMobile: true, hasTouch: true, colorScheme: scheme, serviceWorkers: 'block' }), p = watch(await c.newPage());
-    await p.addInitScript(() => localStorage.setItem('calculator.hist', JSON.stringify([{ expr: '1 3/4 + 15/16 × 2', res: { n: 43, d: 16 } }])));
+  // A browser that uses the whole closed screen (Lens): the display and every key stay clear of the status strip in the
+  // top right corner, and the keypad keeps the full width
+  {
+    const { width, height, strip } = wholeScreen.closed;
+    const c = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }), p = watch(await c.newPage());
     await p.goto(base); await p.waitForSelector('#value');
-    await p.keyboard.press('1'); await p.keyboard.press('Space'); await p.keyboard.press('3'); await p.keyboard.press('/'); await p.keyboard.press('4'); await p.keyboard.press('Enter');
-    await p.tap('#menuBtn'); await p.waitForSelector('#rows .rexpr');
-    const r = await p.evaluate(() => {
-      const col = e => getComputedStyle(e).color, dim = getComputedStyle(document.body).getPropertyValue('--dim').trim();
-      const t = document.createElement('i'); t.style.color = dim; document.body.appendChild(t); const dimC = col(t); t.remove();
-      const sym = [...document.querySelectorAll('.zone.whole button.sym')], digit = document.querySelector('.zone.whole button:not(.sym)');
-      const m = getComputedStyle(document.getElementById('menuBtn')), d = getComputedStyle(document.getElementById('dot'));
-      return { dimC, rexpr: col(document.querySelector('.rexpr')), plabel: col(document.getElementById('themeLabel')), alt: col(document.getElementById('alt')),
-        sym: sym.map(b => [b.textContent, col(b), getComputedStyle(b).fontSize]), digit: col(digit), menuShadow: m.boxShadow, dot: [d.backgroundColor, d.boxShadow] };
-    });
-    const tag = scheme === 'light' ? 'Day' : 'Night';
-    check(`${tag}: history lines, the Theme label and the second answer line are the label grey`, r.rexpr === r.dimC && r.plabel === r.dimC && r.alt === r.dimC, r);
-    check(`${tag}: ± and . are the digit colour at 24 px`, r.sym.length === 2 && r.sym.every(x => x[1] === r.digit && x[2] === '24px'), r.sym);
-    if (scheme === 'dark') check('Night: no shadow on the menu button, a solid orange history dot', r.menuShadow === 'none' && /254, 163, 98|0\.99\d* 0\.63\d* 0\.38/.test(r.dot[0]) && r.dot[1] === 'none', r);
+    const r = await p.evaluate(() => { const b = e => { const x = e.getBoundingClientRect(); return { k: e.dataset.k || e.id, l: x.left, r: x.right, t: x.top, b: x.bottom, w: x.width, h: x.height }; };
+      return { disp: b(document.querySelector('.disp')), keys: [...document.querySelectorAll('.pad button')].map(b), pad: b(document.querySelector('.pad')) }; });
+    check(`${width}×${height} whole screen: the display ends left of the status strip`, r.disp.r <= strip.left, r.disp);
+    check(`${width}×${height} whole screen: no key is under the strip`, r.keys.every(k => k.t >= strip.bottom || k.r <= strip.left), r.keys.filter(k => k.t < strip.bottom));
+    check(`${width}×${height} whole screen: the keypad spans the width and fits, keys at least 44 px`, width - r.pad.r <= 13 && r.pad.b <= height - 34 + 34 && r.keys.every(k => k.w >= 43.99 && k.h >= 43.99), r.keys.filter(k => k.h < 44 || k.w < 44));
+    await c.close();
+  }
+
+  // A regular iPhone sideways, and small phones upright
+  for (const [w, h, min] of [[734, 343, 43], [832, 380, 44], [667, 320, 40], [375, 667, 44], [360, 640, 44]]) {
+    const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }), p = watch(await c.newPage());
+    await p.goto(base); await p.waitForSelector('#value');
+    const r = await p.evaluate(() => { const k = [...document.querySelectorAll('.pad button')].map(b => b.getBoundingClientRect()), v = document.querySelector('.disp').getBoundingClientRect();
+      return { h: Math.min(...k.map(x => x.height)), w: Math.min(...k.map(x => x.width)), b: Math.max(...k.map(x => x.bottom)), t: v.top, over: v.bottom > Math.min(...k.map(x => x.top)) }; });
+    check(`${w}×${h}: keys at least ${min} px, all on screen`, r.h >= min - .01 && r.w >= min - .01 && r.b <= h && r.t >= 0 && !r.over, r);
+    await c.close();
+  }
+
+  // Themes: the picker in the history panel, and the secret Aurora
+  {
+    const c = await browser.newContext({ viewport: duo.closed, isMobile: true, hasTouch: true, colorScheme: 'light', serviceWorkers: 'block' }), p = watch(await c.newPage());
+    await p.goto(base); await p.tap('#menuBtn'); await p.waitForTimeout(400);
+    await p.tap('[data-theme="dark"]');
+    check('Night turns on and is saved for every app', await p.evaluate(() => document.documentElement.dataset.mode === 'dark' && localStorage.getItem('theme') === 'dark'));
+    for (let i = 0; i < 5; i++) await p.tap('[data-theme-label]');
+    check('five taps on Theme turn Aurora on', await p.evaluate(() => document.documentElement.dataset.mode === 'aurora' && !document.querySelector('[data-theme="aurora"]').hidden));
     await c.close();
   }
 

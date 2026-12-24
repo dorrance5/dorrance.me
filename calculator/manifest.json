@@ -1,7 +1,7 @@
 {
   "name": "Calculator",
   "short_name": "Calculator",
-  "description": "Fraction calculator with exact mixed-number math.",
+  "description": "Fraction and feet-inches calculator with exact math.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -15,6 +15,11 @@ const duo = {
 // closed sideways is not tested; the owner doesn't use it (2026-11-15)
 // Reference size only: { width: 594, height: 466 }, safe-area bottom inset 34.
 
+// Browsers that use the whole screen, like Lens with Full-Width Design (the owner uses it): the page is not made narrower for
+// the upright status strip (camera, clock, battery), which then covers its top right corner. Measured on the owner's
+// screenshot of 2026-12-24, closed: x from 390, y to 205. iOS may report it as a right inset of 84 along the whole edge.
+const wholeScreen = { closed: { width: 466, height: 678, strip: { left: 382, bottom: 205 } } };
+
 // Screen pixels per CSS pixel.
 const deviceScaleFactor = 3;
 
@@ -36,4 +41,4 @@ const keyboard = {
   openSideways: { width: 951, pageHeight: 599, visibleHeight: 253, offsetTop: 304 }
 };
 
-module.exports = { duo, deviceScaleFactor, insets, keyboard };
+module.exports = { duo, wholeScreen, deviceScaleFactor, insets, keyboard };
