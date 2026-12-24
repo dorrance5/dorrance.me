@@ -156,9 +156,9 @@ const check = (name, ok, info) => { results.push({ name, ok: !!ok }); console.lo
     check('opens with the network off', off === 200 && !!(await p.$('#value')));
     await c.setOffline(false);
     swBump = 'calculator-v999';
-    await p.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));   // the app comes back from the background
     const notice = await p.waitForSelector('.toast.tap.on', { timeout: 8000 }).then(() => p.textContent('.toast'), () => null);
-    check('an update says "Updated · Tap to reload"', notice === 'Updated · Tap to reload', notice);
+    check('an update, found when the app comes back, says "Updated · Tap to reload"', notice === 'Updated · Tap to reload', notice);
     if (notice) {
       await Promise.all([p.waitForEvent('load'), p.tap('.toast')]);
       const keys = await p.evaluate(() => caches.keys());

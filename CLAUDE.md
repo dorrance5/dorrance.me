@@ -52,6 +52,7 @@ This is a static site of small phone apps. Cloudflare Pages (project `dorrance5`
 - When you change a file that an app uses, increase `CACHE` in the `sw.js` of that app. Example: `tvmount-v6` becomes `tvmount-v7`.
 - The home page has its own `sw.js` at the top of the site. Increase its `CACHE` when you change `index.html`, an app icon on it, or `photos/cat-thumb.jpg`. It answers only for the files in its list; everything else goes to the network.
 - Recipes has `recipes/sw.js`. Increase its `CACHE` when you change a file in `recipes/` other than `recipes.json`, or `shared/account.js`. It never caches `recipes.json` or `/api/`.
+- A page looks for a new version when it loads and when it comes back from the background (iOS keeps home screen apps open).
 - After an update the page shows "Updated · Tap to reload". The new version is in the cache once that shows.
 
 ## TV Mount checks

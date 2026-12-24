@@ -1699,6 +1699,9 @@
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         showUpdate();
       }, { once: true });
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // iOS keeps a home screen app open in the background and shows it again without loading it, so look for a new version then too
+    navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => {
+      if (r && document.visibilityState === 'visible') r.update().catch(() => {});
+    })).catch(() => {});
   }
 })();
