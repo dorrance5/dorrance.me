@@ -122,12 +122,20 @@ let s=store.get('state',null)||C.fresh(),undo=[],hist=store.get('past',[]),space
 /* ---- keys ---- */
 const bs='<svg width="27" height="20" viewBox="0 0 27 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 1.5h14a2.5 2.5 0 0 1 2.5 2.5v12a2.5 2.5 0 0 1-2.5 2.5H9L1.5 10zM13 7l6 6M19 7l-6 6"/></svg>';
 const said={'±':'plus or minus','.':'decimal point','C':'clear','⌫':'undo last key','÷':'divide','×':'multiply','−':'subtract','+':'add','=':'equals'};
-const key=(k,c='',lab)=>`<button class="k ${c}" data-k="${k}" aria-label="${lab||said[k]}">${k==='⌫'?bs:lab?k[1]:k}</button>`;
+/* Lens moves buttons that lie under the camera or its own round buttons to the left, over other keys (seen on the owner's phone,
+   2026-12-24). The operator column lies there, so its keys are plain boxes (tag div), and pin() holds every key in its place. */
+const key=(k,c='',lab,tag='button')=>`<${tag} class="k ${c}" data-k="${k}" aria-label="${lab||said[k]}">${k==='⌫'?bs:lab?k[1]:k}</${tag}>`;
 const digits=(t,c,l)=>[7,8,9,4,5,6,1,2,3].map(i=>key(t+i,c,l+i)).join('');
 $('#whole').innerHTML=digits('w','','')+key('±','u')+key('w0','','0')+key('.');
 $('#nump').innerHTML=digits('n','n','numerator ')+key('n0','n s3','numerator 0');
 $('#denp').innerHTML=digits('d','d','denominator ')+key('d0','d s3','denominator 0');
-$('#ops').innerHTML=key('C','c')+key('⌫','u')+['÷','×','−','+'].map(o=>key(o,'o')).join('')+key('=','e');
+$('#ops').innerHTML=key('C','c',0,'div')+key('⌫','u',0,'div')+['÷','×','−','+'].map(o=>key(o,'o',0,'div')).join('')+key('=','e',0,'div');
+const PIN='position:static!important;transform:none!important;translate:none!important;margin:0!important;visibility:visible!important';
+let pins=200; // a limit, in case something keeps moving them back
+const pin=(e,css=PIN)=>{e.pinned=css;if(e.getAttribute('style')!==css&&pins-->0)e.setAttribute('style',css)};
+const pinner=new MutationObserver(l=>l.forEach(m=>{if(m.target.pinned)pin(m.target,m.target.pinned)}));
+document.querySelectorAll('.k').forEach(b=>{pin(b);pinner.observe(b,{attributeFilter:['style']})});
+document.querySelectorAll('#disp,.pad,#bar').forEach(e=>pinner.observe(e,{attributeFilter:['style']})); // layout() sets where these go
 
 function go(k){
  msg='';
@@ -213,7 +221,7 @@ function layout(){
   cols=2;const ph=Math.max(4*K+3*G,H*.66),dh=H-ph-G,py=y0+dh+G,w=(lx-x0-G-14)/3;
   box('disp',x0,y0,lx-x0-over,dh);box('whole',x0,py,w,ph);box('nump',x0+w+G,py,w,ph);box('bar',x0+2*w+G+5,py,4,ph);box('denp',x0+2*w+G+14,py,w,ph);
  }
- for(const id in B){const e=$('#'+id).style,[x,y,w,h]=B[id];e.left=x+'px';e.top=y+'px';e.width=w+'px';e.height=h+'px'}
+ for(const id in B){const e=$('#'+id).style,[x,y,w,h]=B[id];for(const[p,v]of Object.entries({left:x+'px',top:y+'px',width:w+'px',height:h+'px',transform:'none',translate:'none',margin:'0'}))e.setProperty(p,v,'important')}
  $('#bar').className=mode==='short'?'v':'';
  for(const id of['whole','nump','denp','ops']){const e=$('#'+id),n=id==='ops'?cols:3,r=id==='ops'?(cols===2?4:7):4;
   e.style.gridTemplate=`repeat(${r},minmax(0,1fr))/repeat(${n},minmax(0,1fr))`;
@@ -223,6 +231,7 @@ function layout(){
  $('#app').style.height=Math.max(VH,Math.ceil(y1+Math.max(M,c.b)))+'px';
  const m=$('#menu').style,mt=c.w?c.h+4:y0;m.top=mt+'px';m.left=x0+'px';m.width=Math.min(W,520)+'px';m.maxHeight=(VH-mt-Math.max(M,c.b))+'px';
  nowMax=Math.min(96,B.disp[3]*.42,B.disp[2]*.24);
+ document.querySelectorAll('#disp,.pad,#bar').forEach(e=>e.pinned=e.getAttribute('style'));
  document.body.dataset.mode=mode;draw();
 }
 addEventListener('resize',layout);addEventListener('orientationchange',()=>setTimeout(layout,250));addEventListener('pageshow',layout);

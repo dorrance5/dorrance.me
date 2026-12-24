@@ -88,6 +88,27 @@ const check = (name, ok, info) => { results.push({ name, ok: !!ok }); console.lo
     await c.close();
   }
 
+  // Lens moves the buttons that lie under its controls 18% of the page to the left. This does the same in every way a page
+  // can be changed from outside, and the keys must stay where they were
+  const at = [[444, 29, 485, 98], [443, 484, 499, 722]], atSide = [[988, 474, 1044, 712]];
+  for (const [w, h, zones] of [[518, 753, at], [466, 678, at.map(z => z.map(v => v * .9))], [1057, 721, atSide], [951, 669, atSide.map(z => z.map(v => v * .9))]])
+    for (const how of ['inline', 'inline important', 'rule']) for (const who of ['button,a,[role=button]', '*']) {
+      const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }), p = watch(await c.newPage());
+      await p.goto(base);
+      const rects = () => p.evaluate(() => [...document.querySelectorAll('[data-k],#disp')].map(e => { const r = e.getBoundingClientRect(); return [e.dataset.k || 'display', r.left, r.top, r.right, r.bottom].map(v => typeof v === 'number' ? Math.round(v) : v); }));
+      const before = await rects();
+      await p.evaluate(({ zones, how, who }) => {
+        document.head.insertAdjacentHTML('beforeend', '<style>.lens-moved{transform:translateX(-18vw)!important}</style>');
+        document.querySelectorAll(who === '*' ? '#app *' : who).forEach(e => { const r = e.getBoundingClientRect();
+          if (!zones.some(z => r.left < z[2] && r.right > z[0] && r.top < z[3] && r.bottom > z[1])) return;
+          if (how === 'rule') e.classList.add('lens-moved'); else e.style.setProperty('transform', 'translateX(-18vw)', how === 'inline' ? '' : 'important'); });
+      }, { zones, how, who });
+      await p.waitForTimeout(60);
+      const after = await rects(), moved = after.filter((a, i) => String(a) !== String(before[i]));
+      check(`${w}×${h}: keys stay put when the browser moves ${who === '*' ? 'everything' : 'buttons'} under its controls (${how})`, !moved.length, moved);
+      await c.close();
+    }
+
   // Offline, and an update, with the service worker on
   {
     const c = await browser.newContext({ ...devices['iPhone 13'] }), p = watch(await c.newPage());
