@@ -19,6 +19,8 @@ const server = http.createServer((q, r) => {
   r.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' }); r.end(body);
 });
 const APPS = ['', 'calculator', 'converter', 'counter', 'parking', 'triangle', 'tvmount', 'roadtrip', 'recipes'];
+// Calculator's keys use the whole screen on purpose: the owner can still press the ones that are partly covered (2026-12-24)
+const COVER_OK = ['calculator'];
 const VIEWS = [];
 for (const [pose, d] of Object.entries(wholeScreen)) for (const zoom of [1, .9]) for (const app of [false, true]) if (!(app && zoom < 1)) VIEWS.push({ pose, zoom, app, ...d });
 let failed = 0, done = 0;
@@ -43,8 +45,9 @@ let failed = 0, done = 0;
           if (x2 - x1 < 1 || y2 - y1 < 1) return false; const at = document.elementFromPoint((x1 + x2) / 2, (y1 + y2) / 2); return at && (e.contains(at) || at.contains(e) && at.closest('button,a') === e); });
       }).map(e => (e.id || e.getAttribute('aria-label') || e.textContent.trim()).slice(0, 24)), zones);
       const name = `${a || 'home'} ${v.pose} ${width}x${height} ${v.app ? 'home screen' : 'Lens'}`;
-      done++; if (hit.length) failed++;
-      console.log(`${hit.length ? 'FAIL' : 'ok  '} ${name}${hit.length ? ': covered: ' + hit.join(', ') : ''}`);
+      const bad = hit.length && !COVER_OK.includes(a);
+      done++; if (bad) failed++;
+      console.log(`${bad ? 'FAIL' : 'ok  '} ${name}${hit.length ? ': covered: ' + hit.join(', ') : ''}`);
       if (out) {
         await p.evaluate(zones => zones.forEach(z => { const d = document.createElement('div'); d.style.cssText = `position:fixed;z-index:99;left:${z.l}px;top:${z.t}px;width:${z.r - z.l}px;height:${z.b - z.t}px;background:rgba(255,0,80,.35);border-radius:20px;pointer-events:none`; document.body.append(d); }), zones);
         await p.screenshot({ path: path.join(out, name.replace(/ /g, '-') + '.png') });

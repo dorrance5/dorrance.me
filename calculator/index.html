@@ -2,304 +2,267 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Calculator</title>
+<meta name="description" content="Fraction calculator with exact math. Works offline.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Calculator">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4F4F5">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141517">
-<!-- The theme before the first paint, as App.init sets it, so a dark phone does not flash Day. -->
-<script>try{var t=localStorage.getItem('theme')||'auto';if(t==='auto')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';if(t!=='light')document.documentElement.dataset.mode=t}catch(e){}</script>
-<meta name="description" content="Fraction and feet-inches calculator with exact math and a history panel. Works offline.">
+<meta name="theme-color" content="#e4e6e3" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#151b1b" media="(prefers-color-scheme:dark)">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<link rel="stylesheet" href="../shared/base.css">
-<title>Calculator</title>
+<!-- The theme before the first paint, as App.init sets it, so a dark phone does not flash Day. Calculator has no Aurora: that shows Night. -->
+<script>try{var t=localStorage.getItem('theme')||'auto';if(t==='auto')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';if(t!=='light')document.documentElement.dataset.mode='dark'}catch(e){}</script>
 <style>
-/* The Duo's status strip over the top right corner: shared/base.css (--strip, --band, --top). On the home screen the display
-   keeps clear of it and the keypad below takes the full width. In a browser the whole right side stays clear, because
-   Lens's round buttons would cover the operators. */
-:root{--pt:calc(var(--top) + 8px);--pb:calc(env(safe-area-inset-bottom,0px) + 10px);--gap:6px;--sub:4px}
-@media (display-mode:standalone){:root{--band:0px;--pt:calc(var(--top) + 20px)}}   /* below the haze iOS 26.1 puts behind the status bar */
-
-#app{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;position:relative;z-index:2;
-  padding:var(--pt) 8px var(--pb) calc(env(safe-area-inset-left,0px) + 8px)}
-
-/* ---- display ---- */
-.disp{flex:1 1 0;display:flex;flex-direction:column;justify-content:flex-end;position:relative;text-align:right;margin:0;padding:10px 16px;
-  font-variant-numeric:tabular-nums;overflow:hidden;margin-right:calc(var(--strip) - var(--band));
-  min-height:max(118px,min(44.7vw - var(--pt),(var(--strip) - var(--band)) * 99))}   /* beside the strip, reach its bottom so no key is under it */
-.expr{color:var(--muted);font-size:16px;line-height:20px;min-height:20px;margin-left:52px;white-space:nowrap;overflow:hidden;direction:rtl}
-.expr bdi{direction:ltr;unicode-bidi:isolate}
-.value{font-size:52px;font-weight:350;line-height:1;letter-spacing:-.02em;margin:6px 0 8px;white-space:nowrap}
-.value.err{font-size:18px;font-weight:600;letter-spacing:0;line-height:1.3;color:var(--orange);white-space:normal}
-.fr{display:inline-flex;flex-direction:column;align-items:center;font-size:.42em;line-height:1.08;vertical-align:.4em;margin-left:.15em;font-weight:600;letter-spacing:0}
-.fr .de{border-top:1.5px solid currentColor}
-.fr .gap{opacity:.4}
-.value .lit.nu{color:var(--teal)}
-.value .lit.de{color:var(--purple);border-top-color:var(--text)}
-.value .unit{font-weight:350;margin-left:.04em}
-.alt{color:var(--muted);font-size:14px;line-height:18px;min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.alt b{color:var(--text);font-weight:600}
-.alt.nag{color:var(--orange);font-weight:600}
-.menu{position:absolute;left:10px;top:10px;width:44px;height:44px;border-radius:14px;background:var(--chip);border:.5px solid var(--chip-line);display:grid;place-items:center}
-.menu:active{transform:scale(.94)}
-.menu svg{width:22px;height:22px}
-.dot{position:absolute;top:8px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--orange);opacity:0}
-.dot.on{opacity:1}
-
-/* ---- keypad: whole number, numerator over denominator, operators ---- */
-.pad{flex:0 1 auto;min-height:0;height:clamp(404px,68vh,680px);display:grid;grid-template-columns:3fr 3fr 1fr;gap:var(--gap)}
-.pad button{min-width:0;min-height:0;border-radius:14px;background:var(--tile);border:.5px solid var(--tile-line);box-shadow:var(--tile-shadow);
-  display:grid;place-items:center;font-size:clamp(25px,3.6vw,30px);font-weight:450;touch-action:manipulation;transition:transform .08s}
-.pad button:active{transform:scale(.94);filter:brightness(.92)}
-:root[data-mode="dark"] .pad button:active{filter:brightness(1.35)}
-.pad button:focus-visible,.menu:focus-visible{outline:2px solid var(--orange);outline-offset:1px}
-.whole{display:grid;gap:var(--gap);grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(5,1fr);min-height:0}
-.whole .zero{grid-column:span 2}
-.pad .fn{color:var(--muted);font-size:21px;font-weight:550}
-.pad .fn:disabled{opacity:.4;cursor:default}
-.pad .fn svg{width:25px;height:25px}
-.frac{display:flex;flex-direction:column;gap:var(--gap);min-height:0}
-.sub{flex:1;display:grid;gap:var(--sub);grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(4,1fr);min-height:0}
-.sub .zero{grid-column:span 3}
-.pad .sub button{font-size:clamp(22px,3.2vw,26px);font-weight:550}
-.pad .nu button{color:var(--teal)}
-.pad .de button{color:var(--purple)}
-.bar{flex:none;height:5px;border-radius:3px;background:linear-gradient(90deg,var(--teal),var(--purple))}
-.ops{display:grid;gap:var(--gap);grid-template-rows:repeat(6,1fr);min-height:0}
-.pad .ops button{background:var(--blue-bg);color:var(--blue);font-weight:500}
-.pad .ops .clear{background:var(--danger);border-color:var(--danger-line);color:var(--danger-text);font-size:20px;font-weight:600}
-.pad .ops .eq{background:var(--primary);border-color:var(--primary-line);color:var(--primary-text)}
-
-/* ---- history: slides in from the left, or stays open there on the open phone sideways and on computers ---- */
-.scrim{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .26s}
-.scrim.on{opacity:1;pointer-events:auto}
-.panel{position:fixed;top:0;bottom:0;left:0;z-index:9;width:min(350px,87vw);background:var(--sheet);border-right:.5px solid var(--line);border-radius:0 22px 22px 0;
-  display:flex;flex-direction:column;padding-left:env(safe-area-inset-left,0px);
-  transform:translateX(-101%);visibility:hidden;transition:transform .3s cubic-bezier(.3,.9,.25,1),visibility 0s .3s}
-.panel.on{transform:none;visibility:visible;transition-delay:0s}
-.phead{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 14px) 14px 12px}
-.phead h2{flex:1;margin:0;font-size:20px;font-weight:700}
-.phead button{height:44px;padding:0 14px;font-size:15px}
-.ptheme{padding:0 14px 12px;border-bottom:.5px solid var(--line)}
-.ptheme .label{margin:0 0 8px}
-.ptheme .seg button{height:44px}
-.rows{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 14px}
-.row{display:block;width:100%;text-align:right;padding:11px 2px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
-.row:last-child{border-bottom:0}
-.row:active{background:var(--chip)}
-.rexpr{font-size:14px;color:var(--muted);margin-bottom:3px;overflow-wrap:anywhere}
-.rres{font-size:26px;font-weight:450;line-height:1.1}
-.rres .fr{font-size:.5em;vertical-align:.62em}
-.pfoot{padding:8px 14px calc(env(safe-area-inset-bottom,0px) + 12px);border-top:.5px solid var(--line)}
-.pfoot .homelink{margin:0}
-.pfoot a{display:inline-flex;align-items:center;min-height:44px}
-[data-mode="aurora"] .panel{-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
-
-/* ---- sizes (iPhone Duo: test/devices.cjs) ---- */
-@media (min-width:500px){#app{padding-right:12px;padding-left:calc(env(safe-area-inset-left,0px) + 12px)}:root{--gap:7px;--sub:6px}}
-/* short upright screens (Duo closed in Safari 588, split 579): the keypad keeps 404 px, the display gets the rest */
-@media (orientation:portrait) and (max-height:620px){.pad{flex:none;height:404px}}
-@media (max-width:374px){:root{--gap:5px;--sub:3px}}
-/* history stays open on the left */
-@media (orientation:landscape) and (min-width:800px) and (min-height:501px){
-  .panel{transform:none;visibility:visible;width:min(320px,34vw);border-radius:0;transition:none}
-  .scrim,#menuBtn{display:none}
-  .expr{margin-left:0}
-  #app{margin-left:min(320px,34vw)}
-  .pad{flex:1 1 0;height:auto;max-height:680px}
-  .disp{flex:0 0 132px;min-height:132px}   /* 132 px also clears the strip, which is shorter here */
-  .value{font-size:46px;margin:4px 0 6px}
-}
-@media (orientation:landscape) and (min-width:1100px) and (min-height:501px){#app{padding-left:max(12px,(100vw - 320px - 860px) / 2);padding-right:max(12px,(100vw - 320px - 860px) / 2)}.disp{flex:0 0 160px}.value{font-size:52px}}   /* a computer: keys stop growing */
-/* a regular phone sideways: numerator and denominator side by side, so the keys keep about 44 px */
-@media (max-height:500px){
-  :root{--gap:5px;--sub:5px;--band:0px;--pt:calc(env(safe-area-inset-top,0px) + 5px);--pb:max(5px,env(safe-area-inset-bottom,0px) - 8px)}
-  #app{gap:5px;padding-right:calc(env(safe-area-inset-right,0px) + 8px)}
-  .disp{flex:none;height:60px;min-height:0;margin-right:0;padding:5px 14px 5px 64px;display:grid;grid-template-columns:1fr auto;grid-template-rows:1fr 18px;column-gap:14px;align-items:center;border-radius:16px}
-  .menu{top:7px;left:8px}
-  .expr{margin:0;align-self:end;grid-area:1/1}
-  .value{font-size:32px;margin:0;grid-area:1/2/3/3}
-  .value.err{grid-area:1/1/3/3}
-  .alt{grid-area:2/1}
-  .pad{flex:1 1 0;height:auto;grid-template-columns:3fr 6.2fr 2fr}
-  .frac{flex-direction:row}
-  .bar{height:auto;width:5px;background:linear-gradient(var(--teal),var(--purple))}
-  .ops{grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);grid-auto-flow:column}
-  .pad button{border-radius:12px;font-size:23px}
-  .pad .sub button{font-size:21px}
-}
+/* Calculator has its own look (the owner's design), so it does not load shared/base.css. The keys use the whole screen on purpose:
+   the phone's clock and Lens's round buttons may lie over some of them. */
+:root{color-scheme:light;--bg:#e4e6e3;--ink:#1d2326;--soft:#55605e;--disp:#fbfcfa;--key:#fff;--edge:#b9beb9;
+--num:#0b6b78;--numk:#eef7f7;--den:#6a3fb0;--denk:#f5f0fb;--unit:#d2d6d2;--op:#33403f;--opi:#fff;--ope:#131a19;
+--clr:#f6d9d2;--clri:#97281a;--eq:#ffc928;--eqi:#1d2326;--eqe:#c39508;--warn:#97281a}
+html[data-mode=dark]{color-scheme:dark;--bg:#151b1b;--ink:#eef1ee;--soft:#a5b0ad;--disp:#1f2726;--key:#313b3a;--edge:#0a0e0e;
+--num:#7fd3de;--numk:#1d3a3e;--den:#c6a9f5;--denk:#33284a;--unit:#46514f;--op:#5d6c69;--opi:#fff;--ope:#0a0e0e;
+--clr:#55291f;--clri:#ffc0b2;--eqe:#6f5503;--warn:#ffb3a3}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overscroll-behavior:none}
+/* iOS 26 home screen apps (WebKit bug 301108): keep the page at least the screen's height, as in shared/base.css */
+@media(display-mode:standalone){html{height:auto;min-height:min(100lvh,calc(100% + env(safe-area-inset-top)))}body{height:100vh}}
+body{background:var(--bg);color:var(--ink);font-family:-apple-system,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;
+-webkit-text-size-adjust:100%;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#app{position:relative;min-height:100%}
+#app>*{position:absolute}
+#probe{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+#full{position:fixed;visibility:hidden;pointer-events:none;top:0;left:0;width:100%;height:100vh;height:100dvh}
+@media(display-mode:standalone){#full{height:100vh}}
+button{font:inherit;color:inherit;border:0;padding:0;margin:0;touch-action:manipulation;cursor:pointer;min-width:0;min-height:0}
+:focus-visible{outline:3px solid #2f7de1;outline-offset:1px}
+.pad{display:grid;gap:var(--g)}
+.k{border-radius:12px;background:var(--key);box-shadow:0 1px 0 var(--edge);font-size:var(--fs);font-weight:500;display:grid;place-items:center;transition:filter .12s}
+.k:active,.k.hit{filter:brightness(.86);transition:none}
+.n{background:var(--numk);color:var(--num)}.d{background:var(--denk);color:var(--den)}
+.u{background:var(--unit);font-size:calc(var(--fs)*.8)}
+.o{background:var(--op);color:var(--opi);box-shadow:0 1px 0 var(--ope)}
+.o.on{outline:3px solid var(--eq);outline-offset:-3px}
+.c{background:var(--clr);color:var(--clri)}
+.e{background:var(--eq);color:var(--eqi);box-shadow:0 1px 0 var(--eqe)}
+.s2{grid-column:span 2}.s3{grid-column:span 3}
+#bar{border-radius:2px;background:linear-gradient(90deg,var(--num),var(--den))}
+#bar.v{background:linear-gradient(var(--num),var(--den))}
+#disp{background:var(--disp);border-radius:12px;overflow:hidden;padding:0 14px 8px}
+#menuB{position:absolute;left:4px;top:4px;width:44px;height:44px;background:none;border-radius:10px;display:grid;place-items:center}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 20px);transform:translateX(-50%);z-index:9;padding:13px 18px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:16px;font-weight:600;white-space:nowrap;box-shadow:0 4px 20px #0005;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}.toast.tap{pointer-events:auto;cursor:pointer}
+.line{display:flex;align-items:center;justify-content:flex-end;white-space:nowrap}
+#past{height:26%;margin-left:44px;overflow:hidden;font-size:20px;color:var(--soft);font-variant-numeric:tabular-nums}
+#now{height:48%;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#aux{height:26%;font-size:17px;color:var(--soft)}
+#aux.warn{color:var(--warn);font-weight:600}
+.line>span{display:inline-flex;align-items:center;gap:.14em}
+.f{display:inline-flex;flex-direction:column;align-items:center;font-size:.5em;line-height:1.1;letter-spacing:0}
+.f b{font-weight:600;padding:0 .08em;min-width:.8em;text-align:center}
+.f b+b{border-top:max(1px,.06em) solid var(--ink)}
+#past .f,#aux .f,#menu .f{font-size:.66em}
+#past .f b+b,#aux .f b+b,#menu .f b+b{border-color:currentColor}
+#now .f b:first-child{color:var(--num)}#now .f b+b{color:var(--den)}
+.gap{min-height:1.1em;border:2px dashed currentColor;border-radius:4px}
+#now .f b+b.gap{border:2px dashed currentColor;margin-top:.08em}
+.warn-gap .gap{background:var(--clr)}
+.w{margin-left:.12em}
+#menu{background:var(--disp);border-radius:14px;box-shadow:0 8px 40px #0007;overflow:auto;padding:0 16px 16px;z-index:5;-webkit-overflow-scrolling:touch}
+#menu header{position:sticky;top:0;background:var(--disp);display:flex;justify-content:space-between;align-items:center;padding:8px 0;font-size:19px;font-weight:600}
+#menu h2{font-size:15px;font-weight:600;margin:14px 0 6px}
+#menu p{font-size:15px;line-height:1.45;color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.t{min-height:44px;min-width:52px;padding:0 13px;border-radius:10px;background:var(--unit);font-size:16px;font-weight:500}
+a.t{display:inline-grid;place-items:center;color:inherit;text-decoration:none;margin-top:16px}
+.t[aria-pressed=true],.t.on{background:var(--op);color:var(--opi)}
+#hist .t{width:100%;margin-bottom:6px;background:var(--key);box-shadow:inset 0 0 0 1px var(--unit);display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px 8px;padding:7px 13px}
+#hist .t>span{display:inline-flex;align-items:center;gap:.14em}
+#hist .t>span:first-child{color:var(--soft)}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-
-<div class="scrim" id="scrim"></div>
-<aside class="panel" id="panel" aria-label="History">
-  <div class="phead"><h2>History</h2><button class="btn" id="copyBtn">Copy</button><button class="danger" id="wipeBtn">Clear</button></div>
-  <div class="ptheme" id="theme"></div>
-  <div class="rows" id="rows"></div>
-  <div class="pfoot" id="foot"></div>
-</aside>
-
-<div id="app">
-  <div class="disp card">
-    <button class="menu" id="menuBtn" aria-label="History" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="dot" id="dot"></span></button>
-    <div class="expr"><bdi id="expr"></bdi></div>
-    <div class="value" id="value" role="status" aria-live="polite" aria-atomic="true">0</div>
-    <div class="alt" id="alt"></div>
-  </div>
-
-  <div class="pad" id="pad">
-    <div class="whole" role="group" aria-label="Whole number">
-      <button class="fn" data-k="neg" aria-label="Positive or negative">±</button><button class="fn" data-k="ft" id="ftKey" aria-label="Feet">ft</button><button class="fn" data-k="del" aria-label="Delete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.6 5.5h9.9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9.6a2 2 0 0 1-1.5-.7l-5.1-5.8 5.1-5.8a2 2 0 0 1 1.5-.7z"/><path d="m12 9.5 5 5m0-5-5 5"/></svg></button>
-      <button data-k="w7">7</button><button data-k="w8">8</button><button data-k="w9">9</button>
-      <button data-k="w4">4</button><button data-k="w5">5</button><button data-k="w6">6</button>
-      <button data-k="w1">1</button><button data-k="w2">2</button><button data-k="w3">3</button>
-      <button class="zero" data-k="w0">0</button><button data-k="w." aria-label="Decimal point">.</button>
-    </div>
-    <div class="frac">
-      <div class="sub nu" role="group" aria-label="Numerator">
-        <button data-k="n7">7</button><button data-k="n8">8</button><button data-k="n9">9</button>
-        <button data-k="n4">4</button><button data-k="n5">5</button><button data-k="n6">6</button>
-        <button data-k="n1">1</button><button data-k="n2">2</button><button data-k="n3">3</button>
-        <button class="zero" data-k="n0">0</button>
-      </div>
-      <div class="bar"></div>
-      <div class="sub de" role="group" aria-label="Denominator">
-        <button data-k="d7">7</button><button data-k="d8">8</button><button data-k="d9">9</button>
-        <button data-k="d4">4</button><button data-k="d5">5</button><button data-k="d6">6</button>
-        <button data-k="d1">1</button><button data-k="d2">2</button><button data-k="d3">3</button>
-        <button class="zero" data-k="d0">0</button>
-      </div>
-    </div>
-    <div class="ops">
-      <button class="clear" data-k="clear" id="clearKey">AC</button>
-      <button data-k="÷" aria-label="Divide">÷</button><button data-k="×" aria-label="Multiply">×</button><button data-k="−" aria-label="Subtract">−</button><button data-k="+" aria-label="Add">+</button>
-      <button class="eq" data-k="=" aria-label="Equals">=</button>
-    </div>
-  </div>
-</div>
+<div id="probe"></div><div id="full"></div>
+<main id="app">
+ <section id="disp" aria-label="Display">
+  <div class="line" id="past"><span></span></div>
+  <div class="line" id="now"><span></span></div>
+  <div class="line" id="aux"><span></span></div>
+  <button id="menuB" aria-label="Menu"><svg width="20" height="16" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M1 2h18M1 8h18M1 14h18"/></svg></button>
+ </section>
+ <div class="pad" id="whole" role="group" aria-label="Whole number"></div>
+ <div class="pad" id="nump" role="group" aria-label="Numerator"></div>
+ <div id="bar"></div>
+ <div class="pad" id="denp" role="group" aria-label="Denominator"></div>
+ <div class="pad" id="ops" role="group" aria-label="Operations"></div>
+ <section id="menu" role="dialog" aria-label="Menu" hidden>
+  <header>Menu <button class="t" id="menuX">Close</button></header>
+  <h2>Space for the phone's clock</h2><div class="row" id="space"></div>
+  <h2>Past answers</h2><div id="hist"></div>
+  <h2>Theme</h2><div class="row"><button class="t" data-theme="light">Day</button><button class="t" data-theme="dark">Night</button></div>
+  <h2>Laptop keys</h2>
+  <p>3 Space 1 / 4 types 3 1/4. 1 / 4 types 1/4. Use + and − as usual, * to multiply, D to divide, N for ±, Enter for =, Backspace to undo a key and Esc to clear. The / on a number pad also divides.</p>
+  <a class="t" href="../">&lsaquo; dorrance.me</a>
+ </section>
+ <div id="say" role="status" style="width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
+</main>
 
 <script src="../shared/base.js"></script>
 <script src="calc.js"></script>
-<script>
-const { $, esc, load, save, buzz, toast, copy, setTheme, themeSegHTML, homeLinkHTML } = App;
-const { parts, text, near16, decimal } = Calc;
-const HIST = 'calculator.hist';   // [{expr, res: {n, d, u}}], newest first; u is missing in answers from before the feet key
-let hist = load(HIST, []);
-if (!Array.isArray(hist)) hist = [];
-hist = hist.filter(h => h && h.res && Number.isSafeInteger(h.res.n) && h.res.d > 0);
-
-const calc = Calc.create((expr, res) => {
-  hist.unshift({ expr, res });
-  if (hist.length > 200) hist.pop();
-  save(HIST, hist); paintHist();
-  if (!panelShown()) $('#dot').classList.add('on');
-});
-
-/* ---- display ---- */
-// p: the parts of a number. lit: it is being typed, so the numerator and denominator take the colors of their keys
-function numHTML(p, lit) {
-  const part = (c, t) => `<span class="${c}${lit && t ? ' lit' : ''}">${t || '<span class="gap">?</span>'}</span>`;
-  const s = (p.neg ? '−' : '') + (p.ft ? p.ft + '<span class="unit">′</span>' + (p.w || p.n || p.d ? ' ' : '') : '') + p.w
-    + (p.n || p.d ? `<span class="fr">${part('nu', p.n)}${part('de', p.d)}</span>` : '') + (p.inch ? '<span class="unit">″</span>' : '');
-  return s || '0';
-}
-// the second line: the same number in other forms
-function altHTML(v, total) {
-  const t = total || v, bits = [];
-  if (total) bits.push(`<b>= ${text(t)}</b>`);
-  if (t.u === 2) bits.push(`${total ? '' : `<b>${text(t)}</b> `}sq in`, `${decimal({ n: t.n, d: t.d * 144 })} sq ft`);
-  else if (t.u === 1) {
-    if (Math.abs(t.n / t.d) >= 12) bits.push(total ? text(t, false) : `<b>${text(t, false)}</b>`);
-    if (t.d > 1) bits.push(decimal(t) + '″');
-  } else if (t.d > 1) bits.push(...(total ? [] : [`<b>${(t.n < 0 ? '−' : '') + Math.abs(t.n)}/${t.d}</b>`]), decimal(t).replace('-', '−'));
-  const near = near16(t);
-  if (t.u !== 2 && t.d > 1 && (t.d > 64 || t.d & (t.d - 1)) && near !== Calc.BIG) bits.push('≈ ' + text(near) + ' to 1/16');
-  return bits.join(' · ');
-}
-function render() {
-  const v = calc.view(), el = $('#value'), alt = $('#alt');
-  $('#clearKey').textContent = v.empty ? 'AC' : 'C';
-  $('#ftKey').disabled = !v.canFeet;
-  $('#expr').textContent = v.expr;
-  el.className = v.err ? 'value err' : 'value';
-  el.style.fontSize = '';
-  if (v.err) el.textContent = v.err;
-  else el.innerHTML = v.entry ? numHTML(v.entry, true) : v.value ? numHTML(parts(v.value)) : '0';
-  alt.className = v.nag ? 'alt nag' : 'alt';
-  alt.innerHTML = v.err ? '' : v.note ? esc(v.note) : v.value ? altHTML(v.value, v.total) : '';
-  // a very long number shrinks to stay on one line
-  if (!v.err && el.scrollWidth > el.clientWidth) el.style.fontSize = Math.max(18, Math.floor(parseFloat(getComputedStyle(el).fontSize) * el.clientWidth / el.scrollWidth)) + 'px';
-}
-function press(k) { calc.press(k); render(); }
-
-/* ---- history ---- */
-const panel = $('#panel'), docked = matchMedia('(orientation:landscape) and (min-width:800px) and (min-height:501px)');
-const panelShown = () => docked.matches || panel.classList.contains('on');
-let stale = true;   // the rows are built when the panel shows, not on every = while it is closed
-function paintHist() {
-  if (!panelShown()) { stale = true; return; }
-  stale = false;
-  $('#rows').innerHTML = hist.map((h, i) => `<button class="row" data-i="${i}"><div class="rexpr">${esc(h.expr)}</div><div class="rres">${numHTML(parts(h.res))}${h.res.u === 2 ? ' <small>sq in</small>' : ''}</div></button>`).join('')
-    || '<div class="empty">Nothing yet.<br>Answers land here when you press&nbsp;=</div>';
-}
-function openPanel(on) {
-  panel.classList.toggle('on', on); $('#scrim').classList.toggle('on', on);
-  $('#menuBtn').setAttribute('aria-expanded', on);
-  if (on) { $('#dot').classList.remove('on'); if (stale) paintHist(); }
-}
-docked.addEventListener('change', () => { openPanel(false); if (docked.matches) { $('#dot').classList.remove('on'); if (stale) paintHist(); } render(); });
-addEventListener('resize', render);
-$('#menuBtn').onclick = () => openPanel(!panel.classList.contains('on'));
-$('#scrim').onclick = () => openPanel(false);
-$('#rows').addEventListener('click', e => {
-  const row = e.target.closest('.row');
-  if (!row) return;
-  calc.use(hist[+row.dataset.i].res); openPanel(false); render();
-});
-$('#copyBtn').onclick = async () => {
-  if (!hist.length) return toast('Nothing to copy yet');
-  const lines = hist.map(h => `${h.expr} = ${text(h.res)}${h.res.u === 2 ? ' sq in' : ''}`).reverse();
-  toast(await copy(['Calculations', '', ...lines].join('\n')) ? `Copied ${hist.length} calculation${hist.length > 1 ? 's' : ''}` : "Couldn't reach the clipboard");
-};
-$('#wipeBtn').onclick = () => {
-  if (!hist.length) return toast('History is already empty');
-  hist = []; save(HIST, hist); paintHist(); toast('History cleared');
-};
-
-/* ---- theme: the shared picker; five taps on its label within 2 seconds turn the secret Aurora on, as in base.js ---- */
-$('#theme').innerHTML = themeSegHTML();
-$('#foot').innerHTML = homeLinkHTML();
-let taps = [];
-$('#theme').addEventListener('click', e => {
-  const b = e.target.closest('[data-theme]');
-  if (b) return setTheme(b.dataset.theme);
-  if (!e.target.closest('[data-theme-label]')) return;
-  const now = Date.now();
-  taps = taps.filter(x => now - x < 2000).concat(now);
-  if (taps.length >= 5) { taps = []; setTheme('aurora'); toast('Aurora'); }
-});
+<script id="ui">
+const $=q=>document.querySelector(q),C=Core;
+const store={get(k,d){try{const v=localStorage.getItem('calculator.'+k);return v===null?d:JSON.parse(v,(_,x)=>typeof x==='string'&&/^-?\d+n$/.test(x)?BigInt(x.slice(0,-1)):x)}catch{return d}},
+ set(k,v){try{localStorage.setItem('calculator.'+k,JSON.stringify(v,(_,x)=>typeof x==='bigint'?x+'n':x))}catch{}}};
+let s=store.get('state',null)||C.fresh(),undo=[],hist=store.get('past',[]),space=store.get('space','auto'),msg='';
 
 /* ---- keys ---- */
-$('#pad').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) { buzz(4); press(b.dataset.k); } });
-// A hardware keyboard: 1 space 3 / 4 types 1 3/4, ' is feet, : or ? divides, n is ±
-const KEYS = { '.': '.', ' ': 'num', '/': 'den', "'": 'ft', '+': '+', '-': '−', '*': '×', x: '×', X: '×', ':': '÷', '?': '÷', '=': '=', Enter: '=', Backspace: 'del', n: 'neg', N: 'neg' };
-document.addEventListener('keydown', e => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === 'Escape') { if (panel.classList.contains('on')) openPanel(false); else press('clear'); return; }
-  const k = /^[0-9]$/.test(e.key) ? 'k' + e.key : KEYS[e.key];
-  if (!k) return;
-  e.preventDefault();
-  press(k);
-});
+const bs='<svg width="27" height="20" viewBox="0 0 27 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 1.5h14a2.5 2.5 0 0 1 2.5 2.5v12a2.5 2.5 0 0 1-2.5 2.5H9L1.5 10zM13 7l6 6M19 7l-6 6"/></svg>';
+const said={'±':'plus or minus','.':'decimal point','C':'clear','⌫':'undo last key','÷':'divide','×':'multiply','−':'subtract','+':'add','=':'equals'};
+const key=(k,c='',lab)=>`<button class="k ${c}" data-k="${k}" aria-label="${lab||said[k]}">${k==='⌫'?bs:lab?k[1]:k}</button>`;
+const digits=(t,c,l)=>[7,8,9,4,5,6,1,2,3].map(i=>key(t+i,c,l+i)).join('');
+$('#whole').innerHTML=digits('w','','')+key('±','u')+key('w0','','0')+key('.');
+$('#nump').innerHTML=digits('n','n','numerator ')+key('n0','n s3','numerator 0');
+$('#denp').innerHTML=digits('d','d','denominator ')+key('d0','d s3','denominator 0');
+$('#ops').innerHTML=key('C','c')+key('⌫','u')+['÷','×','−','+'].map(o=>key(o,'o')).join('')+key('=','e');
 
-App.init();
-paintHist();
-render();
+function go(k){
+ msg='';
+ if(k==='C'){s=C.fresh();undo=[]}
+ else if(k==='⌫'){if(undo.length)s=undo.pop();else if(!C.isEmpty(s.e)||s.chain.length)s=C.fresh()}
+ else{const r=C.press(s,k);
+  if(r?.err)msg=r.err;
+  else if(r){undo.push(s);if(undo.length>300)undo.shift();s=r.s;if(r.rec){hist.unshift(r.rec);hist.length=Math.min(hist.length,30);store.set('past',hist)}}}
+ store.set('state',s);draw(k);
+}
+/* ---- drawing ---- */
+const big=x=>x.toLocaleString('en-US');
+const F=(a,b)=>`<span class="f"><b${a===''?' class="gap"':''}>${a||'&nbsp;'}</b><b${b===''?' class="gap"':''}>${b||'&nbsp;'}</b></span>`;
+const minus='<i style="font-style:normal">−</i>';
+function val(x){ // exact unless the denominator is too long to read
+ const o=C.pieces(x.v),f=o.n>0n;if(o.d>9999n)return'≈ '+C.decimal(x.v,6).text;
+ return(o.neg?minus:'')+(o.w>0n||!f?`<span>${big(o.w)}</span>`:'')+(f?F(String(o.n),String(o.d)):'');
+}
+function typed(e,at){if(e.val)return val(e.val);
+ const t=e.cur,w=t.w.split('.');
+ return(e.neg?minus:'')+(t.w?`<span>${big(BigInt(w[0]||0))}${w.length>1?'.'+w[1]:''}</span>`:'')+(t.n||t.d||at==='n'||at==='d'?F(t.n,t.d):'')||'0'}
+function auxFor(x){if(x.v.d===1n||x.v.d>9999n)return'';const d=C.decimal(x.v,4);return(d.exact?'= ':'≈ ')+d.text}
+function fit(id,max,min){const el=$(id),sp=el.firstElementChild,room=el.clientWidth;el.style.fontSize=max+'px';const w=sp.scrollWidth;if(w>room)el.style.fontSize=Math.max(min,Math.floor(max*room/w*10)/10)+'px'}
+let nowMax=60;
+const terms=c=>c.map(x=>val(x)+` <span class="w">${x.op}</span> `).join('');
+function speak(){const c=$('#now').firstElementChild.cloneNode(true);c.querySelectorAll('.f').forEach(f=>f.replaceWith(` ${f.children[0].textContent.trim()||'blank'} over ${f.children[1].textContent.trim()||'blank'} `));
+ return c.textContent.replace(/−/g,'minus ').replace('≈','about ')}
+function draw(k){
+ const past=s.chain.length?terms(s.chain):s.expr?terms(s.expr.chain)+typed(s.expr.b)+' <span class="w">=</span>':'';
+ $('#past').firstElementChild.innerHTML=past;
+ $('#now').firstElementChild.innerHTML=typed(s.e,s.at);
+ $('#now').classList.toggle('warn-gap',/Add a/.test(msg));
+ const a=$('#aux');a.classList.toggle('warn',!!msg);a.firstElementChild.innerHTML=msg||(s.e.val?auxFor(s.e.val):'');
+ fit('#past',Math.min(24,nowMax*.38),12);fit('#now',nowMax,14);fit('#aux',17,10);
+ document.querySelectorAll('#ops .o').forEach(b=>b.classList.toggle('on',C.pending(s)===b.dataset.k&&C.isEmpty(s.e)));
+ if(k)$('#say').textContent=msg||speak();
+}
+/* ---- layout ----
+ The top right corner belongs to the phone's clock and battery. The phone's own insets give its size.
+ The operator column starts right under it, so only that corner is given up. */
+const M=8,G=6,K=44;
+function corner(W,H){
+ const p=getComputedStyle($('#probe')),px=x=>parseFloat(p[x])||0;
+ const i={t:px('paddingTop'),r:px('paddingRight'),b:px('paddingBottom'),l:px('paddingLeft')};
+ const app=navigator.standalone===true||matchMedia('(display-mode:standalone)').matches;
+ const apple=/iPhone|iPad|Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1;
+ const lo=Math.min(W,H),hi=Math.max(W,H),duo=lo/hi>.6&&hi<1000;
+ let w=0,h=0,full=0;
+ if(space==='off'){}
+ else if(space!=='auto'){w=Math.max(84,i.r);h=+space}
+ else if(duo&&(i.t||i.r||(app&&apple))){w=i.r||84;h=i.t||72}
+ else full=i.t;
+ const wantR=duo||space!=='auto'?0:i.r;
+ return{w,h,full,l:i.l,b:Math.min(i.b,20),r:wantR};
+}
+let last='';
+function layout(){
+ const f=$('#full').getBoundingClientRect(),VW=Math.round(f.width),VH=Math.round(f.height),c=corner(VW,VH);
+ const sig=[VW,VH,JSON.stringify(c)].join();if(sig===last)return;last=sig;
+ let x0=c.l+M,x1=VW-c.r-M,y0=c.full+M,y1=VH-Math.max(M,c.b);
+ const fracMin=8*K+6*G+14;                      // both fraction pads stacked
+ let W=x1-x0,H=y1-y0,mode=W>=600&&H>=fracMin&&W>H*1.05?'wide':H>=fracMin+G+96?'tall':W>=11*K+10*G?'short':'tall';
+ // on a laptop, stop growing and centre
+ const cap=mode==='wide'?[1040,720]:mode==='short'?[1040,1e4]:[Math.max(480,H*.82),980];
+ if(!c.w){if(W>cap[0]){x0+=(W-cap[0])/2;W=cap[0];x1=x0+W}if(H>cap[1]){y0+=(H-cap[1])/2;H=cap[1];y1=y0+H}}
+ const minH=mode==='short'?4*K+3*G+G+72:fracMin+G+96;if(mode!=='wide'&&H<minH){y1=y0+minH;H=minH}
+ const opTop=c.w?Math.max(y0,c.h+4):y0,B={};
+ const box=(id,x,y,w,h)=>B[id]=[x,y,w,h];
+ const ow=mode==='short'?Math.max(2*K+G,W*.19):Math.max(48,c.w-M+2,Math.min(W*.17,150,W-G-10-2*(3*K+2*G)));
+ const ox=x1-ow,lx=ox-G,over=Math.max(0,VW-c.w-lx<0?lx-(VW-c.w):0); // part of the corner that reaches past the operator column
+ let g=G,cols=1;
+ box('ops',ox,opTop,ow,y1-opTop);
+ const stack=(x,y,w,h)=>{const ph=(h-14)/2;box('nump',x,y,w,ph);box('bar',x,y+ph+5,w,4);box('denp',x,y+ph+14,w,ph)};
+ if(mode==='tall'){
+  let dh=Math.max(96,Math.min(H*.275,H-fracMin-G),over?c.h-y0:0);
+  box('disp',x0,y0,lx-x0-over,dh);
+  const py=y0+dh+G,w=lx-x0-10,pw=Math.max(3*K+2*G,Math.min(w*.51,w-3*K-2*G));
+  box('whole',x0,py,pw,y1-py);stack(x0+pw+10,py,w-pw,y1-py);
+ }else if(mode==='wide'){
+  const w=lx-x0-10,lw=w*.56,dh=Math.max(H*.3,96),fy=over?Math.max(y0,c.h+4):y0;
+  box('disp',x0,y0,lw,dh);box('whole',x0,y0+dh+G,lw,H-dh-G);stack(x0+lw+10,fy,w-lw,y1-fy);
+ }else{
+  cols=2;const ph=Math.max(4*K+3*G,H*.66),dh=H-ph-G,py=y0+dh+G,w=(lx-x0-G-14)/3;
+  box('disp',x0,y0,lx-x0-over,dh);box('whole',x0,py,w,ph);box('nump',x0+w+G,py,w,ph);box('bar',x0+2*w+G+5,py,4,ph);box('denp',x0+2*w+G+14,py,w,ph);
+ }
+ for(const id in B){const e=$('#'+id).style,[x,y,w,h]=B[id];e.left=x+'px';e.top=y+'px';e.width=w+'px';e.height=h+'px'}
+ $('#bar').className=mode==='short'?'v':'';
+ for(const id of['whole','nump','denp','ops']){const e=$('#'+id),n=id==='ops'?cols:3,r=id==='ops'?(cols===2?4:7):4;
+  e.style.gridTemplate=`repeat(${r},minmax(0,1fr))/repeat(${n},minmax(0,1fr))`;
+  e.style.setProperty('--fs',Math.max(20,Math.min(34,(B[id][3]/r-G)*.5,(B[id][2]/n-G)*.5))+'px')}
+ $('[data-k="="]').classList.toggle('s2',cols===2);
+ document.body.style.setProperty('--g',g+'px');
+ $('#app').style.height=Math.max(VH,Math.ceil(y1+Math.max(M,c.b)))+'px';
+ const m=$('#menu').style,mt=c.w?c.h+4:y0;m.top=mt+'px';m.left=x0+'px';m.width=Math.min(W,520)+'px';m.maxHeight=(VH-mt-Math.max(M,c.b))+'px';
+ nowMax=Math.min(96,B.disp[3]*.42,B.disp[2]*.24);
+ document.body.dataset.mode=mode;draw();
+}
+addEventListener('resize',layout);addEventListener('orientationchange',()=>setTimeout(layout,250));addEventListener('pageshow',layout);
+new ResizeObserver(layout).observe($('#probe'),{box:'border-box'}); // the insets can arrive after the page has loaded
+new ResizeObserver(layout).observe($('#full'));
+
+/* ---- input ---- */
+let downAt=0;
+$('#app').addEventListener('pointerdown',e=>{const b=e.target.closest('.k');if(!b||e.button)return;e.preventDefault();downAt=performance.now();flash(b);go(b.dataset.k)});
+$('#app').addEventListener('click',e=>{const b=e.target.closest('.k');if(b&&performance.now()-downAt>1000)go(b.dataset.k)}); // keyboard and VoiceOver
+$('#app').addEventListener('contextmenu',e=>{if(e.target.closest('.k'))e.preventDefault()});
+function flash(b){b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),110)}
+addEventListener('keydown',e=>{
+ if(e.metaKey||e.ctrlKey||e.altKey)return;
+ if(!$('#menu').hidden){if(e.key==='Escape')menu(false);return}
+ const f=document.activeElement;if((e.key==='Enter'||e.key===' ')&&f&&f.tagName==='BUTTON'){downAt=0;return}
+ const at=s.e.val?'w':s.at;
+ let k=/^[0-9]$/.test(e.key)?at+e.key:e.code==='NumpadDivide'?'÷':{'+':'+','-':'−','*':'×',x:'×',d:'÷','÷':'÷',n:'±','=':'=',Enter:'=',Backspace:'⌫',Escape:'C','.':'.',' ':' ','/':'/'}[e.key.length===1?e.key.toLowerCase():e.key];
+ if(!k)return;e.preventDefault();const b=document.querySelector(`[data-k="${k}"]`);if(b)flash(b);go(k);
+});
+/* ---- menu ---- */
+function menu(open){$('#menu').hidden=!open;if(open){drawMenu();$('#menuX').focus()}else $('#menuB').focus({preventScroll:true}),$('#menuB').blur()}
+$('#menuB').onclick=()=>menu(true);$('#menuX').onclick=()=>menu(false);
+addEventListener('pointerdown',e=>{if(!$('#menu').hidden&&!e.target.closest('#menu')){e.preventDefault();e.stopPropagation();setTimeout(()=>menu(false),0)}},true);
+function drawMenu(){
+ $('#space').innerHTML=[['auto','Automatic'],['off','None'],['56','Small'],['80','Medium'],['110','Large']].map(([v,t])=>`<button class="t" data-s="${v}" aria-pressed="${v===space}">${t}</button>`).join('');
+ $('#hist').innerHTML=hist.length?hist.map((h,i)=>`<button class="t" data-h="${i}"><span>${terms(h.chain)}${val(h.b)} =</span><span>${val(h.r)}</span></button>`).join('')+'<button class="t" id="wipe" style="width:auto">Delete past answers</button>':'<p>None yet. Tap one here later to use it again.</p>';
+}
+$('#menu').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.theme)App.setTheme(b.dataset.theme);
+ if(b.dataset.s){space=b.dataset.s;store.set('space',space);drawMenu();last='';layout()}
+ if(b.id==='wipe'){hist=[];store.set('past',hist);drawMenu()}
+ if(b.dataset.h){undo.push(s);const r=hist[b.dataset.h].r;s={...s,expr:null,at:'w',e:{val:{v:r.v}}};msg='';store.set('state',s);draw('h');menu(false)}
+});
+try{draw()}catch{s=C.fresh();hist=[]}
+layout();
+/* the site's shared parts: the theme setting, the offline cache and the update notice */
+const tint=()=>document.querySelectorAll('meta[name=theme-color]').forEach(m=>m.content=getComputedStyle(document.documentElement).getPropertyValue('--bg'));
+new MutationObserver(tint).observe(document.documentElement,{attributeFilter:['data-mode']});
+App.init({aurora:false});tint();
 </script>
 </body>
 </html>
