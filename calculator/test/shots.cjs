@@ -17,12 +17,12 @@ const HIST = [{ expr: '5′ 3 1/4″ + 10', res: { n: 293, d: 4, u: 1 } }, { exp
   fs.mkdirSync(out, { recursive: true });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const b = await webkit.launch();
-  const sizes = { ...duo, lens: wholeScreen.closed, sideways: { width: 734, height: 343 }, computer: { width: 1440, height: 800 } };
+  const sizes = { ...duo, lens: wholeScreen.closed, lensOpen: wholeScreen.open, lensSideways: wholeScreen.openSideways, sideways: { width: 734, height: 343 }, computer: { width: 1440, height: 800 } };
   for (const [name, { width, height, strip }] of Object.entries(sizes)) for (const colorScheme of ['light', 'dark']) {
     const c = await b.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: name !== 'computer', hasTouch: true, colorScheme, serviceWorkers: 'block' }), p = await c.newPage();
     await p.addInitScript(h => localStorage.setItem('calculator.hist', JSON.stringify(h)), HIST);
     await p.goto(`http://127.0.0.1:${server.address().port}/calculator/`);
-    if (strip) await p.evaluate(s => { const d = document.createElement('div'); d.style.cssText = `position:fixed;z-index:99;left:${s.left + 8}px;width:56px;top:17px;height:${s.bottom - 17}px;border-radius:28px;background:#888`; document.body.append(d); }, strip);
+    if (strip) await p.evaluate(s => { const d = document.createElement('div'); d.style.cssText = `position:fixed;z-index:99;left:${s.left ? s.left + 9 : 560}px;width:55px;top:12px;height:${s.bottom - 12}px;border-radius:28px;background:#888`; document.body.append(d); }, strip);
     for (const k of 'w1 n3 d4 + n1 n5 d1 d6'.split(' ')) await p.click(`.pad [data-k="${k}"]`);
     await p.waitForTimeout(150);
     await p.screenshot({ path: path.join(out, `${name}-${colorScheme}-typing.png`) });

@@ -21,10 +21,14 @@
 /* --strip: iPhone Duo's upright status strip (camera, clock, battery) in the top right corner, when a browser draws the
    page under it (Lens; Safari keeps the page 84 px narrower instead). iOS reports it as an inset along the whole right
    edge, but it is only about 205 px tall: the display keeps clear of it and the keypad below keeps the full width.
-   466 px wide is the whole closed screen, so there the strip is over the page even if the browser reports no inset. */
+   A page of exactly the whole screen (wholeScreen in test/devices.cjs) has the strip over it even if the browser reports no
+   inset: closed 466 x 678, open sideways 951 x 669 (there it is only about 110 px tall), open upright 669 x 951 (iOS then
+   reports it as a top inset of 82). Safari's pages are smaller, so these rules leave them alone. */
 :root{--strip:env(safe-area-inset-right,0px);--pt:calc(env(safe-area-inset-top,0px) + 8px);--pb:calc(env(safe-area-inset-bottom,0px) + 10px);--gap:6px;--sub:4px}
 @media (width:466px) and (min-height:600px){:root{--strip:max(84px,env(safe-area-inset-right,0px))}}
+@media (width:951px) and (min-height:640px){:root{--strip:max(84px,env(safe-area-inset-right,0px))}}
 @media (display-mode:standalone){:root{--pt:calc(env(safe-area-inset-top,0px) + 20px)}}   /* below the haze iOS 26.1 puts behind the status bar */
+@media (width:669px) and (min-height:900px){:root{--pt:calc(max(82px,env(safe-area-inset-top,0px)) + 8px)}}
 
 #app{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;position:relative;z-index:2;
   padding:var(--pt) 8px var(--pb) calc(env(safe-area-inset-left,0px) + 8px)}
@@ -115,7 +119,7 @@
   .expr{margin-left:0}
   #app{margin-left:min(320px,34vw)}
   .pad{flex:1 1 0;height:auto;max-height:680px}
-  .disp{flex:0 0 132px;min-height:max(132px,min(208px - var(--pt),var(--strip) * 99))}
+  .disp{flex:0 0 132px;min-height:132px}   /* 132 px also clears the strip, which is shorter here */
   .value{font-size:46px;margin:4px 0 6px}
 }
 @media (orientation:landscape) and (min-width:1100px) and (min-height:501px){#app{padding-left:max(12px,(100vw - 320px - 860px) / 2);padding-right:max(12px,(100vw - 320px - 860px) / 2)}.disp{flex:0 0 160px}.value{font-size:52px}}   /* a computer: keys stop growing */

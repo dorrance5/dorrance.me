@@ -18,7 +18,13 @@ const duo = {
 // Browsers that use the whole screen, like Lens with Full-Width Design (the owner uses it): the page is not made narrower for
 // the upright status strip (camera, clock, battery), which then covers its top right corner. Measured on the owner's
 // screenshot of 2026-12-24, closed: x from 390, y to 205. iOS may report it as a right inset of 84 along the whole edge.
-const wholeScreen = { closed: { width: 466, height: 678, strip: { left: 382, bottom: 205 } } };
+// Open sideways, from the owner's screenshot of the same day (TV Mount): x from 876, y to about 110, no top inset.
+// Open upright: no screenshot yet. Others measured a top inset of 82 along the whole edge.
+const wholeScreen = {
+  closed: { width: 466, height: 678, strip: { left: 382, bottom: 205 } },
+  openSideways: { width: 951, height: 669, strip: { left: 867, bottom: 115 } },
+  open: { width: 669, height: 951, strip: { left: 0, bottom: 82 } }
+};
 
 // Screen pixels per CSS pixel.
 const deviceScaleFactor = 3;

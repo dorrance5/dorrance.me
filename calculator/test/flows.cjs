@@ -170,15 +170,14 @@ const check = (name, ok, info) => { results.push({ name, ok: !!ok }); console.lo
 
   // A browser that uses the whole closed screen (Lens): the display and every key stay clear of the status strip in the
   // top right corner, and the keypad keeps the full width
-  {
-    const { width, height, strip } = wholeScreen.closed;
+  for (const { width, height, strip } of Object.values(wholeScreen)) {
     const c = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }), p = watch(await c.newPage());
     await p.goto(base); await p.waitForSelector('#value');
     const r = await p.evaluate(() => { const b = e => { const x = e.getBoundingClientRect(); return { k: e.dataset.k || e.id, l: x.left, r: x.right, t: x.top, b: x.bottom, w: x.width, h: x.height }; };
       return { disp: b(document.querySelector('.disp')), keys: [...document.querySelectorAll('.pad button')].map(b), pad: b(document.querySelector('.pad')) }; });
-    check(`${width}×${height} whole screen: the display ends left of the status strip`, r.disp.r <= strip.left, r.disp);
+    check(`${width}×${height} whole screen: the display is clear of the status strip`, r.disp.r <= strip.left || r.disp.t >= strip.bottom, r.disp);
     check(`${width}×${height} whole screen: no key is under the strip`, r.keys.every(k => k.t >= strip.bottom || k.r <= strip.left), r.keys.filter(k => k.t < strip.bottom));
-    check(`${width}×${height} whole screen: the keypad spans the width and fits, keys at least 44 px`, width - r.pad.r <= 13 && r.pad.b <= height - 34 + 34 && r.keys.every(k => k.w >= 43.99 && k.h >= 43.99), r.keys.filter(k => k.h < 44 || k.w < 44));
+    check(`${width}×${height} whole screen: the keypad spans the width and fits, keys at least 44 px`, width - r.pad.r <= 13 && r.pad.b <= height && r.keys.every(k => k.w >= 43.99 && k.h >= 43.99), r.keys.filter(k => k.h < 44 || k.w < 44));
     await c.close();
   }
 
