@@ -1,4 +1,4 @@
-/* The on-screen number keypad of TV Mount, Converter and Triangle (with shared/keypad.css; the other apps do not load
+/* The on-screen number keypad of Converter and Triangle (with shared/keypad.css; the other apps do not load
    it). Like Calculator: whole numbers on the left, numerator over denominator on the right, and a bar under them with
    slot 1 (± or the feet key, labelled ft), Clear, previous and next field, and Done. It replaces the phone keyboard: the app's
    fields are read-only and open it. Built on the first open; one click listener on the keypad and one keydown
@@ -45,8 +45,8 @@ window.Keypad = (function () {
 
   let el = null, o = null, name = '', live = '';
   // What is typed: feet, whole, numerator, denominator, as strings. at is where keyboard digits go (w, n or d).
-  // fresh: no key yet since the field opened, so the first one replaces the value.
-  const s = { ft: '', w: '', n: '', d: '', neg: false, fresh: true, at: 'w' };
+  // fresh: no key yet since the field opened, so the first one replaces the value. wFresh: only the fraction was typed so far.
+  const s = { ft: '', w: '', n: '', d: '', neg: false, fresh: true, wFresh: false, signed: false, at: 'w' };
   const blank = () => !s.ft && !s.w && !s.n && !s.d;
   const reset = () => { s.ft = ''; s.w = ''; s.n = ''; s.d = ''; s.neg = false; s.at = 'w'; };
 
@@ -124,17 +124,18 @@ window.Keypad = (function () {
       if (s.at === 'w' && !s.n && s.w && !s.w.includes('.') && !s.fresh) { s.n = s.w; s.w = ''; }
       s.at = 'd'; paint(); return;
     }
-    const fresh = s.fresh;
-    s.fresh = false;
     if (/^[nd]?\d$/.test(k) || k === '.') {
       const at = k.length === 2 ? k[0] : 'w';
-      // The first key on a filled field replaces it. A whole-number key starts over,
-      // a numerator key keeps the whole number, a denominator key keeps the numerator too.
-      if (fresh) {
-        if (at === 'w') { s.w = ''; s.ft = ''; s.neg = false; }
-        if (at !== 'd') s.n = '';
-        s.d = '';
+      // The first key in each part of a filled field replaces that part. A whole-number key pressed first starts over;
+      // pressed after the fraction it replaces only the whole number (5 3/8, then 1/2, then 4 is 4 1/2). A numerator key
+      // keeps the whole number, a denominator key keeps the numerator too.
+      if (s.fresh || at === 'w' && s.wFresh) {
+        if (at === 'w') { s.w = ''; if (s.fresh) { s.ft = ''; if (!s.signed) s.neg = false; s.n = ''; s.d = ''; } }
+        else if (at === 'n') { s.n = ''; s.d = ''; }
+        else s.d = '';
+        s.wFresh = s.fresh && at !== 'w';
       }
+      s.fresh = false;
       s.at = at;
       if (k === '.') { if (!s.w.includes('.')) s.w = (s.w || '0') + '.'; }
       else if (s[at].replace('.', '').length < (at === 'w' ? 6 : 3)) s[at] = (s[at] === '0' ? '' : s[at]) + k.slice(-1);
@@ -148,8 +149,10 @@ window.Keypad = (function () {
       const w = s.w.replace(/\.$/, '');
       if (!w || s.ft || s.n || s.d) { paint(); return; }
       s.ft = w; s.w = ''; s.at = 'w';
-    } else if (k === 'sign') s.neg = !s.neg;
+    } else if (k === 'sign') { s.neg = !s.neg; s.signed = true; o.input(); return; }   // the number after it still replaces the old one
     else if (k === 'clear') reset();
+    if (!/^[nd]\d$/.test(k)) s.wFresh = false;
+    s.fresh = false;
     o.input();
   }
 
@@ -183,7 +186,7 @@ window.Keypad = (function () {
     o = Object.assign({ frac: true, slot: 'sign', slotOff: false, nav: true, unit: '' }, opts);
     mode();
     load(o.value);
-    s.fresh = true;
+    s.fresh = true; s.wFresh = false; s.signed = false;
     el.hidden = false;
     document.documentElement.classList.add('nokb');   // the keypad is the input method: no html.kb (base.js)
   }

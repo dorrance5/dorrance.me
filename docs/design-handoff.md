@@ -2,6 +2,8 @@
 
 ## Goal
 
+This describes the TV Mount before 2026-12-25. The owner has since replaced it with a design of their own, so the paths into `tvmount/` below are history.
+
 Restyle the other apps on dorrance.me so that they look like TV Mount (`tvmount/`). The owner likes the TV Mount design. Keep what each app does. Change only how it looks.
 
 | App | What to do |

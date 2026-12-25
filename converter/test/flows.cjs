@@ -92,6 +92,8 @@ const check = (name, ok, info) => { results.push({ name, ok: !!ok }); console.lo
   check('Done brings back the category bar and the phone keyboard rules (nokb off)', await page.evaluate(() => !document.documentElement.classList.contains('nokb') && !document.getElementById('val').parentElement.classList.contains('on') && document.elementFromPoint(innerWidth / 2, document.getElementById('cats').getBoundingClientRect().top + 20)?.closest('#cats')));
   await page.tap('#val');
   check('the first key replaces the amount', await (async () => { await keys('7'); return await val() === '7'; })());
+  await keys('5', 'n3', 'd8', 'done'); await page.tap('#val'); await keys('n1', 'd2', '4');
+  check('changing the fraction, then the whole number: 4 1/2, not 54 1/2', await val() === '4 1/2', await val());
   await page.selectOption('#from', 'ft');
   check('ft: the feet key still', await state() === 'frac slot feet nonav', await state());
   await keys('6', 'feet', '9');

@@ -40,7 +40,8 @@
   const TV_ITEM = { model: '', w: null, h: null, vesaTop: null, vesaW: null, vesaH: null };
   const MOUNT_ITEM = {
     model: '', holesFrom: 'top', holesToTop: null, holesToBottom: null, hookDrop: null, armDrop: null, sag: null, plateW: null, plateH: null,
-    holeDown: null, rowGap: null, lagSpan: null, slide: null, adjUp: null, adjDown: null, studsNeeded: null
+    holeDown: null, rowGap: null, lagSpan: null, slide: null, adjUp: null, adjDown: null, studsNeeded: null,
+    tvH: null   // the height of the TV that holesToTop or holesToBottom was measured on
   };
 
   // Fill missing fields from a template and keep fields it doesn't know (a newer app may have
