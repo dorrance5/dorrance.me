@@ -50,7 +50,7 @@ function press(s,k){
   c[t]=c[t]==='0'?x:c[t]+x;return{s};
  }
  if(k==='.'){start();const c=s.e.cur;s.at='w';if(c.n||c.d)return{err:'Use a decimal or a fraction, not both'};if(c.w.includes('.'))return null;c.w=(c.w||'0')+'.';return{s}}
- if(k==='±'){const e=s.e;if(e.val)e.val.v=neg(e.val.v);else e.neg=!e.neg;return{s}}
+ if(k==='±'){const e=s.e;if(e.val){e.val.v=neg(e.val.v);s.expr=null}else e.neg=!e.neg;return{s}}
  if(k==='='){
   const b=read(s.e);if(!s.chain.length)return b.err&&!isEmpty(s.e)?b:null;
   if(b.err)return b;const r=evaluate(s.chain,b.v);if(r.err)return r;

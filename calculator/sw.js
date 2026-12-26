@@ -1,5 +1,5 @@
 /* Calculator — offline cache. Bump CACHE when files change. */
-const CACHE = 'calculator-v35';
+const CACHE = 'calculator-v36';
 const FILES = ['./', './index.html', './calc.js', './manifest.json', './icon-180.png', './icon-512.png', '../shared/base.js'];
 
 self.addEventListener('install', e => {

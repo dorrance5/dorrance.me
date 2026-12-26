@@ -29,7 +29,8 @@ html[data-mode=dark]{color-scheme:dark;--bg:#151b1b;--ink:#eef1ee;--soft:#a5b0ad
 html,body{height:100%;overscroll-behavior:none}
 /* iOS 26 home screen apps (WebKit bug 301108): keep the page at least the screen's height, as in shared/base.css */
 @media(display-mode:standalone){html{height:auto;min-height:min(100lvh,calc(100% + env(safe-area-inset-top)))}body{height:100vh}}
-body{background:var(--bg);color:var(--ink);font-family:-apple-system,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;
+/* no zoom on two quick taps, wherever they land: the operator keys are not buttons */
+body{touch-action:manipulation;background:var(--bg);color:var(--ink);font-family:-apple-system,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;
 -webkit-text-size-adjust:100%;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 #app{position:relative;min-height:100%}
 #app>*{position:absolute}
@@ -39,7 +40,7 @@ body{background:var(--bg);color:var(--ink);font-family:-apple-system,"SF Pro Tex
 button{font:inherit;color:inherit;border:0;padding:0;margin:0;touch-action:manipulation;cursor:pointer;min-width:0;min-height:0}
 :focus-visible{outline:3px solid #2f7de1;outline-offset:1px}
 .pad{display:grid;gap:var(--g)}
-.k{border-radius:12px;background:var(--key);box-shadow:0 1px 0 var(--edge);font-size:var(--fs);font-weight:500;display:grid;place-items:center;transition:filter .12s}
+.k{touch-action:manipulation;border-radius:12px;background:var(--key);box-shadow:0 1px 0 var(--edge);font-size:var(--fs);font-weight:500;display:grid;place-items:center;transition:filter .12s}
 .k:active,.k.hit{filter:brightness(.86);transition:none}
 .n{background:var(--numk);color:var(--num)}.d{background:var(--denk);color:var(--den)}
 .u{background:var(--unit);font-size:calc(var(--fs)*.8)}
@@ -136,7 +137,7 @@ html[data-mode=dark] .panel{--text:#E6E7E9;--muted:#A0A3A9;--line:rgba(255,255,2
 const $=q=>document.querySelector(q),C=Core;
 const store={get(k,d){try{const v=localStorage.getItem('calculator.'+k);return v===null?d:JSON.parse(v,(_,x)=>typeof x==='string'&&/^-?\d+n$/.test(x)?BigInt(x.slice(0,-1)):x)}catch{return d}},
  set(k,v){try{localStorage.setItem('calculator.'+k,JSON.stringify(v,(_,x)=>typeof x==='bigint'?x+'n':x))}catch{}}};
-let s=store.get('state',null)||C.fresh(),undo=[],hist=store.get('past',[]),msg='';
+let s=store.get('state',null)||C.fresh(),undo=store.get('undo',[]),hist=store.get('past',[]),msg='';
 
 /* ---- keys ---- */
 const bs='<svg width="27" height="20" viewBox="0 0 27 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 1.5h14a2.5 2.5 0 0 1 2.5 2.5v12a2.5 2.5 0 0 1-2.5 2.5H9L1.5 10zM13 7l6 6M19 7l-6 6"/></svg>';
@@ -163,14 +164,14 @@ function go(k){
  else{const r=C.press(s,k);
   if(r?.err)msg=r.err;
   else if(r){undo.push(s);if(undo.length>300)undo.shift();s=r.s;if(r.rec){hist.unshift(r.rec);hist.length=Math.min(hist.length,200);store.set('past',hist)}}}
- store.set('state',s);draw(k);
+ store.set('state',s);store.set('undo',undo.slice(-40));draw(k);
 }
 /* ---- drawing ---- */
 const big=x=>x.toLocaleString('en-US');
 const F=(a,b)=>`<span class="f"><b${a===''?' class="gap"':''}>${a||'&nbsp;'}</b><b${b===''?' class="gap"':''}>${b||'&nbsp;'}</b></span>`;
 const minus='<i style="font-style:normal">−</i>';
 function val(x){ // exact unless the denominator is too long to read
- const o=C.pieces(x.v),f=o.n>0n;if(o.d>9999n)return'≈ '+C.decimal(x.v,6).text;
+ const o=C.pieces(x.v),f=o.n>0n;if(o.d>9999n){const d=C.decimal(x.v,6);return(d.exact?'':'≈ ')+d.text}
  return(o.neg?minus:'')+(o.w>0n||!f?`<span>${big(o.w)}</span>`:'')+(f?F(String(o.n),String(o.d)):'');
 }
 function typed(e,at){if(e.val)return val(e.val);
@@ -255,11 +256,12 @@ new ResizeObserver(layout).observe($('#probe'),{box:'border-box'}); // the inset
 new ResizeObserver(layout).observe($('#full'));
 
 /* ---- input ---- */
-let downAt=0;
+let downAt=0; // when a finger last went down on a key or came up: the click that follows is not another press
 $('#app').addEventListener('pointerdown',e=>{const b=e.target.closest('.k');if(!b||e.button)return;e.preventDefault();downAt=performance.now();flash(b);go(b.dataset.k)});
 $('#app').addEventListener('click',e=>{const b=e.target.closest('.k');if(b&&performance.now()-downAt>1000)go(b.dataset.k)}); // keyboard and VoiceOver
 $('#app').addEventListener('contextmenu',e=>{if(e.target.closest('.k'))e.preventDefault()});
-function flash(b){b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),110)}
+addEventListener('pointerup',()=>{if(downAt)downAt=performance.now()});
+function flash(b){b.classList.add('hit');clearTimeout(b.flashT);b.flashT=setTimeout(()=>b.classList.remove('hit'),110)}
 addEventListener('keydown',e=>{
  if(e.metaKey||e.ctrlKey||e.altKey)return;
  if(menuOpen()){if(e.key==='Escape')menu(false);return}
@@ -272,18 +274,18 @@ addEventListener('keydown',e=>{
 const menuOpen=()=>$('#panel').classList.contains('on');
 function menu(open){$('#panel').classList.toggle('on',open);$('#scrim').classList.toggle('on',open);$('#menuB').setAttribute('aria-expanded',open);$('#menuB').blur();if(open)drawHist()}
 $('#menuB').onclick=()=>menu(!menuOpen());$('#scrim').onclick=()=>menu(false);
-const plain=v=>{const o=C.pieces(v);return(o.neg?'−':'')+[o.w>0n||!o.n?big(o.w):'',o.n?o.n+'/'+o.d:''].filter(Boolean).join(' ')};
+const plain=v=>{const o=C.pieces(v);if(o.d>9999n)return val({v});return(o.neg?'−':'')+[o.w>0n||!o.n?big(o.w):'',o.n?o.n+'/'+o.d:''].filter(Boolean).join(' ')};
 const said1=h=>h.chain.map(x=>plain(x.v)+' '+x.op+' ').join('')+plain(h.b.v);
 function drawHist(){$('#rows').innerHTML=hist.map((h,i)=>`<button class="row" data-h="${i}"><div class="rexpr">${said1(h)}</div><div class="rres">${val(h.r)}</div></button>`).join('')
  ||'<div class="empty">Nothing yet.<br>Answers land here when you press&nbsp;=</div>'}
 $('#rows').onclick=e=>{const b=e.target.closest('.row');if(!b)return;
- undo.push(s);s={...s,expr:null,at:'w',e:{val:{v:hist[b.dataset.h].r.v}}};msg='';store.set('state',s);draw('h');menu(false)};
+ undo.push(s);store.set('undo',undo.slice(-40));s={...s,expr:null,at:'w',e:{val:{v:hist[b.dataset.h].r.v}}};msg='';store.set('state',s);draw('h');menu(false)};
 $('#copyBtn').onclick=async()=>{if(!hist.length)return App.toast('Nothing to copy yet');
  const ok=await App.copy(['Calculations','',...hist.map(h=>said1(h)+' = '+plain(h.r.v)).reverse()].join('\n'));
  App.toast(ok?`Copied ${hist.length} calculation${hist.length>1?'s':''}`:"Couldn't reach the clipboard")};
 $('#wipeBtn').onclick=()=>{if(!hist.length)return App.toast('History is already empty');hist=[];store.set('past',hist);drawHist();App.toast('History cleared')};
 $('#theme').onclick=e=>{const b=e.target.closest('[data-theme]');if(b)App.setTheme(b.dataset.theme)};
-try{draw()}catch{s=C.fresh();hist=[]}
+try{draw()}catch{s=C.fresh();undo=[];hist=[]}
 layout();
 /* the site's shared parts: the theme setting, the offline cache and the update notice */
 const tint=()=>document.querySelectorAll('meta[name=theme-color]').forEach(m=>m.content=getComputedStyle(document.documentElement).getPropertyValue('--bg'));

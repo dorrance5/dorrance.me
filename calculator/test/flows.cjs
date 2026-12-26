@@ -46,6 +46,11 @@ const check = (name, ok, info) => { results.push({ name, ok: !!ok }); console.lo
   check('with its decimal', await read('#aux') === '= 17.4375', await read('#aux'));
   check('undo takes back =', await tap('⌫') === '5 1/16' && await read('#past') === '12 3/8 +', await read('#past'));
   check('undo takes back a digit', await tap('⌫') === '5 1/1', await read('#now'));
+  await tap('C w1 + w2 = ±');
+  check('± on an answer drops the calculation it no longer matches', await read('#now') === '−3' && await read('#past') === '', await read('#past'));
+  check('a long decimal that is exact has no ≈', await tap('C w3 . w1 w4 w1 w5 w9 × w2 =') === '6.28318' && await read('#past') === '3.14159 × 2 =', await read('#past'));
+  check('two quick taps never zoom', await page.$$eval('.k', l => l.every(k => getComputedStyle(k).touchAction === 'manipulation')));
+  { await tap('C'); const b = await (await page.$('[data-k="w5"]')).boundingBox(); await page.mouse.move(b.x + 20, b.y + 20); await page.mouse.down(); await page.waitForTimeout(1100); await page.mouse.up(); check('a key held down counts once', await read('#now') === '5', await read('#now')); }
   await tap('C w1 n3 =');
   check('a fraction with no denominator is refused, with a box where it goes', await read('#aux') === 'Add a denominator' && await read('#now') === '1 3/?' && !!(await page.$('#now .gap')));
   await tap('C w2 + w5 ÷ w0 =');
@@ -58,6 +63,7 @@ const check = (name, ok, info) => { results.push({ name, ok: !!ok }); console.lo
   await tap('C w5 n3 d8 × w2 + w1');
   await page.reload();
   check('the calculation is still there after a reload', await read('#past') === '5 3/8 × 2 +' && await read('#now') === '1', await read('#past'));
+  check('and ⌫ still goes back one step', await tap('⌫') === '0' && await read('#past') === '5 3/8 × 2 +', await read('#past'));
 
   // The menu: history, theme, the way home
   const open = async (p = page) => { await p.tap('#menuB'); await p.waitForTimeout(400); };
