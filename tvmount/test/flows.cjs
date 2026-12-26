@@ -57,6 +57,7 @@ const check = (name, ok, info) => { results.push(!!ok); console.log(`${ok ? 'ok 
       act: async (a, v) => { if (/^(menu|job|addjob|shot)$/.test(a) && await p.evaluate(() => document.body.classList.contains('slim') && !document.querySelector('#pad .key'))) await h.top(); await p.locator(`[data-a="${a}"]${v === undefined ? '' : `[data-v="${v}"]`}`).first().tap(); },
       keys: async (...ks) => { for (const k of ks) await p.locator(`#pad [data-v="${k}"]`).tap(); },
       type: async (id, v) => {
+        await p.waitForTimeout(360);   // a person's pace: a quicker tap where Done was is a double tap, and dropped
         await p.locator('#f-' + id).tap();
         const m = String(v).match(/^(-?)(\d*(?:\.\d+)?)\s*(?:(\d+)\/(\d+))?$/);
         await h.keys(...[...m[2]].map(c => 'w' + c), ...[...(m[3] || '')].map(c => 'n' + c), ...[...(m[4] || '')].map(c => 'd' + c), ...(m[1] ? ['neg'] : []), 'done');
@@ -249,6 +250,11 @@ const check = (name, ok, info) => { results.push(!!ok); console.log(`${ok ? 'ok 
         check(`${pose}: opens at the top, with the menu on the screen`, r.stats >= 0 && r.menu >= 8 && r.drill >= 8, r); await h.c.close();
       }
     },
+    async turns() {   // the phone turned and turned back, with the short page iOS gives it sideways (WebKit bug 336512)
+      const h = await open({ size: { width: 669, height: 869 } }), ys = [];
+      for (const [width, height] of [[951, 587], [669, 869], [951, 669], [669, 869]]) { await h.p.setViewportSize({ width, height }); await h.p.waitForTimeout(250); ys.push(await h.p.evaluate(() => ['main', 'left', 'right'].map(i => document.getElementById(i).scrollTop).join())); }
+      check('turned back and forth: both sides stay at their top', ys.every(y => y === '0,0,0'), ys); await h.c.close();
+    },
     async fingers() {
       for (const [pose, size] of Object.entries(wholeScreen).map(([k, v]) => [k, { width: v.width, height: v.homeHeight || v.height }])) {
         const h = await open({ size }), wait = ms => h.p.waitForTimeout(ms), F = (n, ok, i) => check(`${pose} fingers: ${n}`, ok, i);
@@ -262,6 +268,14 @@ const check = (name, ok, info) => { results.push(!!ok); console.log(`${ok ? 'ok 
         await click('#pad [data-v=clear]'); await click('#pad [data-v=done]'); await h.settle();
         await click('#f-H'); await wait(30); await tap(a); await h.settle(); F('a key tapped while the keypad slides up is the one that lands there', await H() === '3', await H());
         await wait(400); const d = await at('#pad [data-v=done]'); await tap(d); await wait(50); await tap(d); await h.settle(); F('two taps on Done open nothing behind it', !(await h.p.$('.f.sel')));
+        const drag = async dy => { const X = size.width * (size.width > 600 ? .7 : .45), Y = dy < 0 ? 310 : 215; await send('touchStart', { x: X, y: Y }); for (let i = 1; i <= 8; i++) { await send('touchMove', { x: X, y: Y + dy * i / 8 }); await wait(16); } };
+        const box = () => h.p.evaluate(() => document.querySelector('#f-ctr').getBoundingClientRect().top), typing = () => h.p.evaluate(() => !!document.querySelector('#pad .key'));
+        for (const [way, dy] of [['up', -90], ['down', 90]]) {
+          await click('#f-ctr'); await h.settle(); F(`the keypad is open before a drag ${way}`, await typing()); await drag(dy); await wait(60); const y1 = await box(); F(`dragging ${way} puts the keypad away while the finger is still down`, !(await typing()));
+          await wait(250); F(`and the page does not jump under it (${way})`, Math.abs(await box() - y1) <= 1, [y1, await box()]); await send('touchEnd'); await wait(500); await h.settle(); const y2 = await box();
+          F(`nor when it comes to rest (${way})`, Math.abs(y2 - y1) <= 14 && !(await h.p.$('.f.sel')), [y1, y2]);
+        }
+        await click('#f-ctr'); await h.settle(); await drag(-60); await click('#f-ctr'); await send('touchEnd'); await h.settle(); F('a tap on the box brings it back at once', await typing()); await click('#pad [data-v=done]'); await h.settle(); await h.top(); await h.settle();
         await click('[data-a=menu]'); await h.settle(); await wait(400); await tap({ x: 60, y: 40, id: 0 }); await h.settle(); F('a tap outside a sheet closes it', !(await h.p.$('#sheet h2')));
         await click('#f-H'); await h.settle(); await click('[data-a=fold][data-v=tv]'); await h.settle(); F('folding the card being typed in puts the keypad away', !(await h.p.$('#pad .key')));
         await h.c.close();

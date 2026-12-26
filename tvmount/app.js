@@ -179,7 +179,7 @@ function draw({still=false}={}){
   const w=$('skw');if(w&&w.clientWidth){w.innerHTML=sketch(w.clientWidth,w.clientHeight,'main');zoomable(w)}
   if(shot)drawShot();
   const other=job0&&job0.j!==j,dir=other?Math.sign(D.cur-job0.i):null,tap=tapped&&find(tapped);
-  room();if(other&&!still)for(const s of scrollers())s.scrollTop=0;else hold(anchor);
+  room(still);if(other&&!still)for(const s of scrollers())s.scrollTop=0;else hold(anchor);
   if(sel&&(sel!==sel0||still))reveal();
   job0={j,i:D.cur};sel0=sel;tapped=null;for(const s of scrollers())at.set(s,{y:s.scrollTop,run:0});
   if(!still)Motion.play(was,{pad,job:dir,tap});
@@ -191,7 +191,7 @@ const look=()=>Motion.look();
 let fold=false;const at=new Map(),scrollers=()=>getComputedStyle($('main')).display==='contents'?[$('left'),$('right')]:[$('main')];
 const thOf=s=>parseFloat(s.style.getPropertyValue('--th'))||0,setTh=(s,h)=>s.style.setProperty('--th',h+'px');
 // Gives every pane the room of the top as it is now. What it shows stays where it is.
-function room(){const h=$('top').offsetHeight;for(const s of[$('main'),$('left'),$('right')])if(!scrollers().includes(s))s.style.removeProperty('--th');for(const s of scrollers()){const d=h-thOf(s),y=s.scrollTop;if(d){const at0=!thOf(s)&&y<=0;setTh(s,h);s.scrollTop=at0?0:y+d}}}   // a pane new to its room, as when the app opens, starts at its top
+function room(still){const h=$('top').offsetHeight;for(const s of[$('main'),$('left'),$('right')])if(!scrollers().includes(s))s.style.removeProperty('--th');for(const s of scrollers()){const d=h-thOf(s),y=s.scrollTop;if(d){const at0=y<=1&&(still||!thOf(s));setTh(s,h);s.scrollTop=at0?0:y+d}}}   // a pane new to its room, as when the app opens, starts at its top. So does one that was there when the phone turned
 function setFold(f){
   if(f===fold)return;fold=f;const was=look(),h0=$('top').offsetHeight;document.body.classList.toggle('slim',f||!!sel&&['phone','closed','side'].includes(document.body.dataset.size));
   const h=$('top').offsetHeight,moved=[];
@@ -202,6 +202,16 @@ $('app').addEventListener('scroll',e=>{
   const s=e.target;if(!scrollers().includes(s))return;const max=s.scrollHeight-s.clientHeight,y=Math.max(0,Math.min(max,s.scrollTop)),a=at.get(s)||{y:0,run:0},d=y-a.y;   // clamped: the bounce at either end is not scrolling
   a.run=d*a.run>0?a.run+d:d||a.run;a.y=y;at.set(s,a);
   if(y<=4){if(fold&&d<0)setFold(false)}else if(a.run>20&&y>$('top').offsetHeight)setFold(true);else if(a.run<-12)setFold(false);
+},{capture:true,passive:true});
+/* Dragging the page while typing puts the keypad away, as on the iPhone. Only the keypad moves while the finger does: the page is drawn anew
+   once it has come to rest, because a new page or a set scroll position under a moving finger makes it jump. */
+let dropped=false,finger=null,down=false,restT;
+function restSoon(){clearTimeout(restT);restT=setTimeout(()=>{if(!dropped)return;if(down)return restSoon();dropped=false;if(!leave())draw()},150)}
+$('app').addEventListener('touchstart',e=>{const s=!e.target.closest('#pad')&&scrollers().find(s=>s.contains(e.target));down=true;finger=s?{s,y:s.scrollTop}:null},{capture:true,passive:true});
+document.addEventListener('touchend',e=>{if(!e.touches.length){down=false;finger=null}},true);document.addEventListener('touchcancel',()=>{down=false},true);
+$('app').addEventListener('scroll',e=>{
+  if(dropped)return restSoon();
+  if(sel&&finger&&e.target===finger.s&&Math.abs(finger.s.scrollTop-finger.y)>8){dropped=true;padFor=null;$('f-'+sel)?.classList.remove('sel');Motion.padOut($('pad'));restSoon()}
 },{capture:true,passive:true});
 /* The page stays put under the finger: what was tapped, or the box being typed, keeps its place on the screen when things above it
    come and go. It moves only when it would be hidden. */
@@ -244,7 +254,8 @@ function sizeOf(){const w=innerWidth,h=innerHeight;
 
 /* ============ typing ============ */
 function select(id){
-  if(sel===id)return;if(leave(()=>select(id)))return;
+  finger=null;   // what the page scrolls by from here is not the finger's
+  if(sel===id){if(dropped){dropped=false;fresh={s:1,w:1,n:1,d:1};draw();reveal()}return}dropped=false;if(leave(()=>select(id)))return;
   const b=$('f-'+id);if(!b){for(const c in D.shut)D.shut[c]=c==='room'?D.shut[c]:0;if(PRO.includes(id))D.mode='pro'}
   key.part='w';sel=id;before=Object.assign(blank(),J().f[id]);fresh={s:1,w:1,n:1,d:1};draw();
 }
