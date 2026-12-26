@@ -576,9 +576,10 @@ const A={
 };
   /* Taps. The keypad types as the finger lands, like the iPhone's own keyboard: with a click, two thumbs that overlap or a finger that rolls
      type nothing. A key counts where it comes to rest, so typing can start while the keypad still slides up. Done and the arrows wait for the
-     finger to lift. The click that follows is dropped. So is the second of two quick taps in one place when the first put something else there. */
+     finger to lift. The click that follows is dropped. So is the second of two quick taps in one place when the first put something else there.
+     The time is when the finger did it (timeStamp), not when a busy page got to it. */
   let last={t:-1e9};const held=new Map(),HOLD=['done','prev','next'];
-  const near=(e,ms)=>performance.now()-last.t<ms&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<24,note=(e,id)=>{last={t:performance.now(),x:e.clientX,y:e.clientY,id}};
+  const near=(e,ms)=>e.timeStamp-last.t<ms&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<24,note=(e,id)=>{last={t:e.timeStamp,x:e.clientX,y:e.clientY,id}};
   const keyUnder=(e,far)=>{let best=null,d=far;const y=e.clientY+Motion.shiftOf($('pad'));for(const k of $('pad').querySelectorAll('.key')){const r=k.getBoundingClientRect(),q=Math.hypot(Math.max(r.left-e.clientX,0,e.clientX-r.right),Math.max(r.top-y,0,y-r.bottom));if(q<d){d=q;best=k}}return best};
   document.addEventListener('pointerdown',e=>{
     if(e.button||!$('pad').firstChild||e.target.closest('#sheet,#shot'))return;const r=$('pad').getBoundingClientRect(),y=e.clientY+Motion.shiftOf($('pad'));

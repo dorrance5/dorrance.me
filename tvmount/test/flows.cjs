@@ -288,6 +288,8 @@ const check = (name, ok, info) => { results.push(!!ok); console.log(`${ok ? 'ok 
           await wait(250); F(`and the page does not jump under it (${way})`, Math.abs(await box() - y1) <= 1, [y1, await box()]); await send('touchEnd'); await wait(500); await h.settle(); const y2 = await box();
           F(`nor when it comes to rest (${way})`, Math.abs(y2 - y1) <= 14 && !(await h.p.$('.f.sel')), [y1, y2]);
         }
+        await click('#f-ctr'); await h.settle(); const rows = await h.p.evaluate(() => { const r = v => document.querySelector(`#pad [data-v="${v}"]`).getBoundingClientRect(); return [['w7', 'w4'], ['w4', 'w1'], ['w1', 'w.']].map(([a, b]) => Math.round(r(b).top - r(a).bottom)); });
+        F('the number keys are evenly spaced', rows.every(g => g === rows[0] && g > 0), rows); await click('#pad [data-v=done]'); await h.settle(); await wait(400);
         await click('#f-ctr'); await h.settle(); await drag(-60); await click('#f-ctr'); await send('touchEnd'); await h.settle(); F('a tap on the box brings it back at once', await typing()); await click('#pad [data-v=done]'); await h.settle(); await h.top(); await h.settle();
         await click('[data-a=menu]'); await h.settle(); await wait(400); await tap({ x: 60, y: 40, id: 0 }); await h.settle(); F('a tap outside a sheet closes it', !(await h.p.$('#sheet h2')));
         await click('#f-H'); await h.settle(); await click('[data-a=fold][data-v=tv]'); await h.settle(); F('folding the card being typed in puts the keypad away', !(await h.p.$('#pad .key')));
