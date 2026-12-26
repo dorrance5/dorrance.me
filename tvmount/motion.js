@@ -44,13 +44,31 @@ function padOut(pad) {
 }
 
 /* ---- the page ---- */
+// A box on the screen for copies on their way out, and a copy put in it where it was. In #app, so it lies under the drill height and the keypad.
+function layer(r) { const c = document.createElement('div'); c.className = 'ghost clip'; place(c, r); c.style.overflow = 'hidden'; $('app').append(c); return c; }
+function put(c, g, r) { const b = c.getBoundingClientRect(); place(g, { left: r.left - b.left, top: r.top - b.top, width: r.width, height: r.height }); g.style.position = 'absolute'; c.append(g); }
+// The top folds or unfolds. Folding: the rows that go slide up under the edge, and the drill height follows them. Unfolding: all of it comes down.
+function head(o, ms, ease) {
+  const t = $('top'), r = t.getBoundingClientRect(), d = o.top.bottom - r.bottom; if (Math.abs(d) < 2) return;
+  if (d < 0) { enter(t, { transform: `translateY(${d}px)` }, ms, ease); return; }
+  const c = layer(o.top); c.style.background = 'var(--bg)';
+  for (const n of ['bar', 'tabs']) { const w = o.at.get('top ' + n); if (w && w.r.height) put(c, picture(w.n.isConnected ? w.n.cloneNode(true) : w.n), w.r); }
+  exit(c, c, calm() ? { opacity: 0 } : { transform: `translateY(${-d}px)` }, calm() ? 140 : ms, ease);
+  if (!calm()) t.animate([{ backgroundColor: 'transparent' }, { backgroundColor: 'transparent' }], ms);   // the copy is its backing until it has slid away
+  const w = o.at.get('top drill'); if (w) enter($('drill'), { transform: `translateY(${w.r.top - $('drill').getBoundingClientRect().top}px)` }, ms, ease);
+}
+// moved: the panes that gave up or got back the room of the top, and by how much.
+function fold(o, moved) {
+  if (o) head(o, 280, PANEL);
+  for (const [s, d] of moved) for (const n of s.children) enter(n, { transform: `translateY(${d}px)` }, 280, PANEL);
+}
 const nodes = () => { const m = new Map(); for (const p of ['top', 'left', 'right']) for (const n of $(p).children) if (!n.classList.contains('ghost')) m.set(p + ' ' + (n.id || n.dataset.k || n.className.split(' ')[0]), n); return m; };
 const seen = r => r.height > 0 && r.bottom > 0 && r.top < innerHeight;
 const marks = q => new Set([...document.querySelectorAll('#app ' + q)].map(b => b.dataset.a + ' ' + b.dataset.v));
 const drillText = () => { const d = $('drill'); return d ? (d.querySelector('.v') || d).textContent : ''; };
 function look() {
   if (!$('drill')) return null;
-  const o = { at: new Map(), on: marks('.on'), sel: marks('.sel'), boxes: marks('.f'), drill: drillText(), svg: document.querySelector('#skw>svg:not(.ghost)'), main: $('main').getBoundingClientRect(), top: $('top').getBoundingClientRect() };
+  const o = { at: new Map(), on: marks('.on'), sel: marks('.sel'), boxes: marks('.f'), drill: drillText(), svg: document.querySelector('#skw>svg:not(.ghost)'), main: $('main').getBoundingClientRect(), top: $('top').getBoundingClientRect(), slim: document.body.classList.contains('slim') };
   o.view = o.svg && o.svg.innerHTML; for (const [k, n] of nodes()) o.at.set(k, { n, r: n.getBoundingClientRect(), shut: n.classList.contains('shut') });
   return o;
 }
@@ -59,7 +77,9 @@ function play(o, { pad = false, job = null, tap = null } = {}) {
   if (!o) return;
   const now = nodes(), ms = pad ? PANEL_IN : 240, ease = pad ? PANEL : EASE;
   if (job !== null) for (const p of ['left', 'right']) enter($(p), { opacity: 0, transform: `translateX(${job * 16}px)` }, 220, EASE, { opacity: 0 });
+  const folds = o.slim !== document.body.classList.contains('slim'); if (folds) head(o, ms, ease);
   for (const [k, n] of now) {
+    if (folds && k.startsWith('top')) continue;
     const was = o.at.get(k), r = n.getBoundingClientRect(); if (!r.height) continue;
     if (job !== null && !k.startsWith('top')) continue;
     if (!was || !was.r.height) { if (seen(r)) enter(n, { opacity: 0 }, 220); continue; }
@@ -79,20 +99,11 @@ function play(o, { pad = false, job = null, tap = null } = {}) {
       n.parentNode.append(g); exit(g, g, { opacity: 0 }, 200);
     }
   }
-  // the title, the tabs and the sketch make room for typing on a small screen
-  const top = $('top').getBoundingClientRect(), layer = (r, bg) => { const c = document.createElement('div'); c.className = 'ghost clip'; place(c, r); c.style.overflow = 'hidden'; if (bg) c.style.background = 'var(--bg)'; document.body.append(c); return c; };
-  if (pad && job === null && o.top.bottom - top.bottom > 4) { const c = layer(o.top, true); exit(c, c, { opacity: 0 }, 140); }
-  // the header comes back: what it lies over fades instead of being cut off
-  if (pad && job === null && top.bottom - o.top.bottom > 4) {
-    const c = layer({ left: 0, top: o.top.bottom, width: innerWidth, height: top.bottom - o.top.bottom });
-    for (const [k, was] of o.at) if (!k.startsWith('top') && !was.n.isConnected && was.r.height && was.r.top < top.bottom && was.r.bottom > o.top.bottom) { const g = picture(was.n); place(g, { left: was.r.left, top: was.r.top - o.top.bottom, width: was.r.width, height: was.r.height }); g.style.position = 'absolute'; c.append(g); }
-    exit(c, c, { opacity: 0 }, 180);
-  }
+  // the sketch and the results make room for typing on a small screen
   if (job === null) for (const [k, was] of o.at) {
-    if (k.startsWith('right') || !seen(was.r)) continue; const n = now.get(k); if (n && n.getBoundingClientRect().height) continue;
-    const clip = document.createElement('div'), b = k.startsWith('left') ? o.main : null, g = picture(was.n); clip.className = 'ghost clip';
-    if (b && b.height) { place(clip, b); clip.style.overflow = 'hidden'; place(g, { left: was.r.left - b.left, top: was.r.top - b.top, width: was.r.width, height: was.r.height }); g.style.position = 'absolute'; } else place(g, was.r);
-    clip.style.pointerEvents = 'none'; clip.append(g); document.body.append(clip); exit(clip, clip, { opacity: 0 }, 140);
+    if (!k.startsWith('left') || !seen(was.r)) continue; const n = now.get(k); if (n && n.getBoundingClientRect().height) continue;
+    const clip = layer(o.main.height ? o.main : was.r); put(clip, picture(was.n), was.r);
+    exit(clip, clip, { opacity: 0 }, 140);
   }
   for (const f of document.querySelectorAll('#right .f')) if (!o.boxes.has('sel ' + f.dataset.v) && job === null) enter(f, { opacity: 0 }, 220);
   // choices and the box being typed change color softly
@@ -140,5 +151,5 @@ document.addEventListener('pointerdown', e => { unlit(); lit = e.target.closest 
 for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, unlit);
 document.addEventListener('touchstart', () => {}, { passive: true });   // without a listener iOS does not show :active
 
-window.Motion = { look, play, padIn, padOut, sheetIn, sheetOut, shotIn, shotOut, enter, calm };
+window.Motion = { look, play, fold, padIn, padOut, sheetIn, sheetOut, shotIn, shotOut, enter, calm };
 })();

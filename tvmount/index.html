@@ -36,13 +36,14 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
    the open phone held upright the bottom row of keys was off the screen. --cut: after a turn iOS may give the page that full height too. */
 body{--cut:0px}
 @media (display-mode:standalone) and (min-width:600px) and (max-width:745px) and (max-aspect-ratio:18/25){body{--cut:12.3vw}}
-#app{position:fixed;inset:0 0 var(--cut);display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
-#top{position:relative;z-index:2;padding:calc(8px + var(--padT)) var(--padR) 8px var(--padL);display:grid;gap:6px;align-content:start}
+#app{position:fixed;inset:0 0 var(--cut);display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+/* The top lies over the page too, so it can fold away while the page scrolls without the page changing size. --th is the room kept for it. */
+#top{position:absolute;inset:0 0 auto;z-index:2;background:var(--bg);padding:calc(8px + var(--padT)) var(--padR) 8px var(--padL);display:grid;gap:6px;align-content:start}
 /* The keypad lies over the page, so the page does not change size while it slides. --kh is its height (app.js): room to scroll past it. */
-#main{grid-area:2/1;overflow-y:auto;overscroll-behavior:contain;padding:2px var(--padR) calc(40px + var(--kh,0px)) var(--padL)}
+#main{grid-area:1/1;overflow-y:auto;overscroll-behavior:contain;padding:calc(2px + var(--th,0px)) var(--padR) calc(40px + var(--kh,0px)) var(--padL)}
 #left,#right{position:relative;isolation:isolate;display:grid;gap:10px;align-content:start;grid-template-columns:minmax(0,1fr)}
 #left{margin-bottom:10px}
-#pad{grid-area:2/1;align-self:end;position:relative;z-index:2}
+#pad{grid-area:1/1;align-self:end;position:relative;z-index:2}
 .pad{background:var(--pad);border-top:1px solid var(--line);padding:6px 10px var(--sab)}
 #pad:empty{display:none}
 /* top bar */
@@ -131,15 +132,14 @@ body{--strip:0px;--band:0px}
 /* The boxes keep clear of the strip all the way down, so nothing changes width when the header makes room for typing. */
 [data-size=closed] #top,[data-size=closed] #main{padding-right:var(--strip)}
 .slim #top :is(.bar,.tabs){display:none}
-.slim:not([data-size=side]) #left{display:none}
+.solo #left{display:none}
 .slim #top{padding-top:calc(6px + var(--padT));padding-bottom:6px}
 .scrim{padding-right:var(--band)}
 /* two columns */
 [data-size=side] #app,[data-size=tall] #app,[data-size=wide] #app{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 [data-size=side] #main,[data-size=tall] #main,[data-size=wide] #main{display:contents}
-[data-size=side] #top,[data-size=tall] #top,[data-size=wide] #top{grid-column:1/-1}
-[data-size=side] #left,[data-size=tall] #left,[data-size=wide] #left{overflow-y:auto;overscroll-behavior:contain;padding:2px 5px 40px var(--padL);margin:0;grid-row:2;grid-column:1}
-[data-size=side] #right,[data-size=tall] #right,[data-size=wide] #right{overflow-y:auto;overscroll-behavior:contain;padding:2px var(--padR) calc(40px + var(--kh,0px)) 5px;grid-row:2;grid-column:2}
+[data-size=side] #left,[data-size=tall] #left,[data-size=wide] #left{overflow-y:auto;overscroll-behavior:contain;padding:calc(2px + var(--th,0px)) 5px 40px var(--padL);margin:0;grid-row:1;grid-column:1}
+[data-size=side] #right,[data-size=tall] #right,[data-size=wide] #right{overflow-y:auto;overscroll-behavior:contain;padding:calc(2px + var(--th,0px)) var(--padR) calc(40px + var(--kh,0px)) 5px;grid-row:1;grid-column:2}
 [data-size=side] #pad,[data-size=wide] #pad{grid-column:2;border-left:1px solid var(--line)}
 /* the open phone: title, locations and buttons in one row, the drill height on one line under it */
 .two .bar h1{flex:none;margin-right:8px}.two .bar .tabs{flex:1;min-width:0}

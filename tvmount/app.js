@@ -126,7 +126,8 @@ function draw({still=false}={}){
   const was=look(),anchor=anchorNow();
   R=X.compute(J(),{pro:pro()});const j=J(),v=R.v;
   known={...(R.G.bad?{}:v),...(R.C.bad?{}:R.C.v)};if(R.West&&R.W!==undefined)known.W=R.W;
-  const size=sizeOf();document.body.dataset.size=size;document.body.classList.toggle('slim',!!sel&&['phone','closed','side'].includes(size));
+  const size=sizeOf();document.body.dataset.size=size;const cls=document.body.classList;if(job0&&job0.j!==J())fold=false;
+  cls.toggle('slim',fold||!!sel&&['phone','closed','side'].includes(size));cls.toggle('solo',!!sel&&(size==='phone'||size==='closed'));
   const keep=document.activeElement&&document.activeElement.id,stats=statsHTML();
   const tx=document.querySelector('.tabs')?.scrollLeft||0;
   const two=size==='side'||size==='tall',tabs=`<div class="tabs">${D.jobs.map((x,i)=>btn('job',i,esc(x.name),i===D.cur,'tab')).join('')}<button class="tab" data-a="addjob" aria-label="Add a location">+</button></div>`;
@@ -178,12 +179,30 @@ function draw({still=false}={}){
   const w=$('skw');if(w&&w.clientWidth){w.innerHTML=sketch(w.clientWidth,w.clientHeight,'main');zoomable(w)}
   if(shot)drawShot();
   const other=job0&&job0.j!==j,dir=other?Math.sign(D.cur-job0.i):null,tap=tapped&&find(tapped);
-  if(other&&!still)for(const id of['main','left','right'])$(id).scrollTop=0;else hold(anchor);
+  room();if(other&&!still)for(const s of scrollers())s.scrollTop=0;else hold(anchor);
   if(sel&&(sel!==sel0||still))reveal();
-  job0={j,i:D.cur};sel0=sel;tapped=null;
+  job0={j,i:D.cur};sel0=sel;tapped=null;for(const s of scrollers())at.set(s,{y:s.scrollTop,run:0});
   if(!still)Motion.play(was,{pad,job:dir,tap});
 }
 const look=()=>Motion.look();
+/* Scrolling down folds the title, the buttons and the locations away and leaves the drill height as one slim line. Scrolling up, or being at
+   the top, brings them back. The page itself is not touched while a finger moves it: the top lies over it. A pane that was not scrolled
+   far (the other one, on the open phone) moves up with the top. */
+let fold=false;const at=new Map(),scrollers=()=>getComputedStyle($('main')).display==='contents'?[$('left'),$('right')]:[$('main')];
+const thOf=s=>parseFloat(s.style.getPropertyValue('--th'))||0,setTh=(s,h)=>s.style.setProperty('--th',h+'px');
+// Gives every pane the room of the top as it is now. What it shows stays where it is.
+function room(){const h=$('top').offsetHeight;for(const s of[$('main'),$('left'),$('right')])if(!scrollers().includes(s))s.style.removeProperty('--th');for(const s of scrollers()){const d=h-thOf(s),y=s.scrollTop;if(d){setTh(s,h);s.scrollTop=y+d}}}
+function setFold(f){
+  if(f===fold)return;fold=f;const was=look(),h0=$('top').offsetHeight;document.body.classList.toggle('slim',f||!!sel&&['phone','closed','side'].includes(document.body.dataset.size));
+  const h=$('top').offsetHeight,moved=[];
+  for(const s of scrollers()){const th=thOf(s);if(f?th>h&&s.scrollTop<th-h:th<h){setTh(s,h);moved.push([s,th-h]);at.set(s,{y:s.scrollTop,run:0})}}
+  if(h!==h0)Motion.fold(was,moved);
+}
+$('app').addEventListener('scroll',e=>{
+  const s=e.target;if(!scrollers().includes(s))return;const max=s.scrollHeight-s.clientHeight,y=Math.max(0,Math.min(max,s.scrollTop)),a=at.get(s)||{y:0,run:0},d=y-a.y;   // clamped: the bounce at either end is not scrolling
+  a.run=d*a.run>0?a.run+d:d||a.run;a.y=y;at.set(s,a);
+  if(y<=4){if(fold&&d<0)setFold(false)}else if(a.run>20&&y>$('top').offsetHeight)setFold(true);else if(a.run<-12)setFold(false);
+},{capture:true,passive:true});
 /* The page stays put under the finger: what was tapped, or the box being typed, keeps its place on the screen when things above it
    come and go. It moves only when it would be hidden. */
 const find=t=>document.querySelector(`#app [data-a="${t.a}"][data-v="${CSS.escape(t.v||'')}"]`);
@@ -194,7 +213,7 @@ function anchorNow(){
 }
 function hold(a){const el=a&&find(a.t);if(el&&scroller(el))scroller(el).scrollTop+=el.getBoundingClientRect().top-a.y}
 function reveal(){
-  const b=$('f-'+sel);if(!b)return;const s=scroller(b),q=s.getBoundingClientRect(),r=b.getBoundingClientRect(),top=q.top+8,bot=Math.min(q.bottom,$('app').getBoundingClientRect().bottom-$('pad').offsetHeight)-14;
+  const b=$('f-'+sel);if(!b)return;const s=scroller(b),q=s.getBoundingClientRect(),r=b.getBoundingClientRect(),top=$('top').getBoundingClientRect().bottom+6,bot=Math.min(q.bottom,$('app').getBoundingClientRect().bottom-$('pad').offsetHeight)-14;
   if(r.bottom>bot)s.scrollTop+=r.bottom-bot;else if(r.top<top)s.scrollTop-=top-r.top;
 }
 let padFor=null,version='';
