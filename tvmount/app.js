@@ -112,13 +112,13 @@ function centerOut(){
 
 function drillHTML(){
   if(R.no)return`<button id="drill" class="no" data-a="drill" aria-live="polite"><div class="k">${R.no[0]}</div><div class="m">${R.no[1]}</div></button>`;
-  const j=J(),x=R.G.v.hole,n=R.now(x);let s=R.where(x);
-  if(j.start==='floor'){if(R.ff)s+='<br>'+fmt(x)+' above finished floor'}
-  else s+='<br>'+(n!==undefined?fmt(n)+' above the floor now':'type '+low(L[j.start])+' for the floor number');
-  if(R.low!==undefined)s+='<br>Lower holes '+R.show(R.low);
-  const w=R.warnings;return`<button id="drill"${w.length?' class="warn"':''} data-a="drill" aria-live="polite"><div class="r"><div class="a"><div class="k">Drill top holes</div><div class="v num">${R.show(x)}</div></div><div class="s">${s}</div></div>${w.length?`<div class="w">${esc(w[0])}${w.length>1?` And ${w.length-1} more, below.`:''}</div>`:''}</button>`;
+  const j=J(),x=R.G.v.hole,n=R.now(x);const s=[R.where(x)];
+  if(j.start==='floor'){if(R.ff)s.push(fmt(x)+' above finished floor')}
+  else s.push(n!==undefined?fmt(n)+' above the floor now':'type '+low(L[j.start])+' for the floor number');
+  if(R.low!==undefined)s.push('Lower holes '+R.show(R.low));
+  const w=R.warnings;return`<button id="drill"${w.length?' class="warn"':''} data-a="drill" aria-live="polite"><div class="r"><div class="a"><div class="k">Drill top holes</div><div class="v num">${R.show(x)}</div></div><div class="s">${s.map(t=>`<span>${t}</span>`).join(' ')}</div></div>${w.length?`<div class="w">${esc(w[0])}${w.length>1?` And ${w.length-1} more, below.`:''}</div>`:''}</button>`;
 }
-function statsHTML(){return`<div class="stats">${['top','ctr','bot'].map(id=>{const v=R.G.bad?undefined:R.v[id];return`<div class="stat"><div class="k">${v!==undefined&&R.isEst(id)?L[id].replace('TV ','<i>TV </i>')+' (est.)':L[id]}</div><div class="v num">${v===undefined?'–':R.show(v)}</div><div class="s">${v===undefined?'not known yet':R.where(v)}</div></div>`}).join('')}</div>`}
+function statsHTML(){return`<div class="stats">${['top','ctr','bot'].map(id=>{const v=R.G.bad?undefined:R.v[id];return`<div class="stat"><div class="k">${L[id]}</div><div class="v num">${v===undefined?'–':R.show(v)}</div><div class="s">${v===undefined?'not known yet':R.isEst(id)?'estimated':R.where(v)}</div></div>`}).join('')}</div>`}
 
 // still: draw without motion, as after a turn of the phone.
 let job0=null,sel0=null,tapped=null;
@@ -129,8 +129,10 @@ function draw({still=false}={}){
   const size=sizeOf();document.body.dataset.size=size;document.body.classList.toggle('slim',!!sel&&['phone','closed','side'].includes(size));
   const keep=document.activeElement&&document.activeElement.id,stats=statsHTML();
   const tx=document.querySelector('.tabs')?.scrollLeft||0;
-  $('top').innerHTML=`<div class="bar"><h1>TV Mount</h1><button class="ib" data-a="shot" aria-label="Screenshot view">${ico('grid')}</button><button class="ib" data-a="menu" aria-label="Menu">${ico('menu')}</button></div>
-  <div class="tabs">${D.jobs.map((x,i)=>btn('job',i,esc(x.name),i===D.cur,'tab')).join('')}<button class="tab" data-a="addjob" aria-label="Add a location">+</button></div>${drillHTML()}${size==='side'||size==='tall'?stats:''}`;
+  const two=size==='side'||size==='tall',tabs=`<div class="tabs">${D.jobs.map((x,i)=>btn('job',i,esc(x.name),i===D.cur,'tab')).join('')}<button class="tab" data-a="addjob" aria-label="Add a location">+</button></div>`;
+  document.body.classList.toggle('two',two);
+  $('top').innerHTML=`<div class="bar"><h1>TV Mount</h1>${two?tabs:''}<button class="ib" data-a="shot" aria-label="Screenshot view">${ico('grid')}</button><button class="ib" data-a="menu" aria-label="Menu">${ico('menu')}</button></div>
+  ${two?'':tabs}${drillHTML()}`;
   document.querySelector('.tabs').scrollLeft=tx;if(tabAt!==D.cur+'/'+D.jobs.length){tabAt=D.cur+'/'+D.jobs.length;document.querySelector('.tab.on').scrollIntoView({inline:'nearest',block:'nearest'})}
   // left: sketch and answers
   let rows=R.warnings.length?row(R.warnings.length>1?'Warnings':'Warning','--red',[2,R.warnings.map(esc).join('<br>')]).replace('class="v"','class="v" style="font-size:16px"'):'';
@@ -148,7 +150,7 @@ function draw({still=false}={}){
     rows+=row('Plate position','--orange',plateOut())+row('Studs','--orange',studOut())+row('Recessed box','--purple',boxOut())+row('Viewing angle','--teal',eyeOut())+row('As-built check','--pink',builtOut());
     if(R.val('up')!==undefined||R.val('down')!==undefined)rows+=row('After it hangs','--blue',[1,[R.val('up')!==undefined?'up '+fmt(R.val('up')):'',R.val('down')!==undefined?'down '+fmt(R.val('down')):''].filter(Boolean).join(' · '),'how far the mount can still move the TV']);
   }else if(usePlate)rows+=row('Lower holes','--blue',lowerOut());
-  $('left').innerHTML=(size==='side'||size==='tall'?'':stats)+card('sketch','grid','Sketch',`<div id="skw"></div>`)+`<div class="card" data-k="rows" style="padding:2px 16px">${rows}</div>`;
+  $('left').innerHTML=stats+card('sketch','grid','Sketch',`<div id="skw"></div>`)+`<div class="card" data-k="rows" style="padding:2px 16px">${rows}</div>`;
   // right: the boxes
   const hid=PRO.filter(id=>R.one(id).st!=='empty');
   const start=j.start,ffOn=start==='floor'&&(R.ff||0)>0;
@@ -201,7 +203,7 @@ if('caches'in window)caches.keys().then(k=>{version=k.find(x=>x.startsWith('tvmo
 function padHTML(still){
   if(!sel){const had=!!padFor;if(still)$('pad').innerHTML='';else Motion.padOut($('pad'));padFor=null;$('app').style.setProperty('--kh','0px');return had}
   const e=J().f[sel]||blank(),p=parse(e);
-  const v=`${e.s?'−':''}${e.w}${e.n||e.d?`<span class="st"><i class="${e.n?'':'o'}">${e.n||'&nbsp;'}</i><u class="${e.d?'':'o'}">${e.d||'&nbsp;'}</u></span>`:''}${p.st==='ok'?MM.includes(sel)?' mm':'"':p.st==='empty'?'<span style="color:var(--faint)">–</span>':''}`;
+  const v=`${e.s?'−':''}${e.w}${e.n||e.d?`<span class="st"><i class="${e.n?'':'o'}">${e.n||'&nbsp;'}</i><u class="${e.d?'':'o'}">${e.d||'&nbsp;'}</u></span>`:''}${p.st==='ok'?MM.includes(sel)?' mm':'"':p.st==='empty'?`<span style="color:var(--faint)">${known[sel]===undefined?'–':'= '+say1(sel,known[sel]*sign(J(),sel))}</span>`:''}`;
   const hd=`<div class="n">${L[sel]}${p.st==='half'?`<b>${p.why}</b>`:''}</div><div class="v num">${v}</div>`;
   if(padFor){const h=$('pad').querySelector('.ph');h.innerHTML=hd;if(padFor!==sel&&!still)for(const x of h.children)Motion.enter(x,{opacity:0},160);padFor=sel;$('app').style.setProperty('--kh',$('pad').offsetHeight+'px');return false}
   const k=(a,t,c='',l='')=>`<div role="button" class="key ${c}" data-a="key" data-v="${a}"${l?` aria-label="${l}"`:''}>${t}</div>`;

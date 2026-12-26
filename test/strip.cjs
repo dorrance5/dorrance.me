@@ -22,7 +22,7 @@ const APPS = ['', 'calculator', 'converter', 'counter', 'parking', 'triangle', '
 // Calculator's keys use the whole screen on purpose: the owner can still press the ones that are partly covered (2026-12-24)
 const COVER_OK = ['calculator'];
 const VIEWS = [];
-for (const [pose, d] of Object.entries(wholeScreen)) for (const zoom of [1, .9]) for (const app of [false, true]) if (!(app && zoom < 1)) VIEWS.push({ pose, zoom, app, ...d });
+for (const [pose, d] of Object.entries(wholeScreen)) for (const zoom of [1, .9]) for (const app of [false, true]) if (!(app && zoom < 1)) VIEWS.push({ pose, zoom, app, ...d, ...(app && d.homeHeight ? { height: d.homeHeight } : {}) });
 let failed = 0, done = 0;
 (async () => {
   if (out) fs.mkdirSync(out, { recursive: true });
@@ -36,7 +36,7 @@ let failed = 0, done = 0;
       const p = await c.newPage();
       await p.goto(`http://127.0.0.1:${server.address().port}${v.app ? '/app' : ''}/${a ? a + '/' : ''}`);
       await p.waitForTimeout(350);
-      const zones = [v.app && v.homeStrip || v.strip, ...(v.app || !v.buttons ? [] : [v.buttons])].map(z => ({ l: z.left * k, r: (z.right || v.width) * k, t: (z.top || 0) * k, b: z.bottom * k }));
+      const zones = [...(v.app && v.homeHeight ? [] : [v.strip]), ...(v.app || !v.buttons ? [] : [v.buttons])].map(z => ({ l: z.left * k, r: (z.right || v.width) * k, t: (z.top || 0) * k, b: z.bottom * k }));
       const hit = await p.evaluate(zones => [...document.querySelectorAll('button,a,input,select,textarea,[role=button]')].filter(e => {
         const r = e.getBoundingClientRect();
         if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden') return false;
