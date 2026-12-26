@@ -28,7 +28,8 @@ html,body{height:100%;margin:0}
 /* a home screen app on iOS 26 gets a page cut short by the status bar when it is shorter than the screen (WebKit bug 301108) */
 @media (display-mode:standalone){html{height:auto;min-height:min(100lvh,calc(100% + env(safe-area-inset-top)))}body{height:100vh}}
 html,body{overflow:hidden;background:var(--bg);color:var(--tx);font:16px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;overscroll-behavior:none}
-body{-webkit-user-select:none;user-select:none;-webkit-text-size-adjust:100%}
+/* no zoom on two quick taps, wherever they land */
+body{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-text-size-adjust:100%}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:inherit;touch-action:manipulation;cursor:pointer}
 button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -38,13 +39,13 @@ body{--cut:0px}
 @media (display-mode:standalone) and (min-width:600px) and (max-width:745px) and (max-aspect-ratio:18/25){body{--cut:12.3vw}}
 #app{position:fixed;inset:0 0 var(--cut);display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
 /* The top lies over the page too, so it can fold away while the page scrolls without the page changing size. --th is the room kept for it. */
-#top{position:absolute;inset:0 0 auto;z-index:2;background:var(--bg);padding:calc(8px + var(--padT)) var(--padR) 8px var(--padL);display:grid;gap:6px;align-content:start}
+#top{position:absolute;inset:0 0 auto;z-index:2;background:var(--bg);padding:calc(8px + var(--padT)) var(--padR) 8px var(--padL);display:grid;grid-template-columns:minmax(0,1fr);gap:6px;align-content:start}
 /* The keypad lies over the page, so the page does not change size while it slides. --kh is its height (app.js): room to scroll past it. */
 #main{grid-area:1/1;overflow-y:auto;overscroll-behavior:contain;padding:calc(2px + var(--th,0px)) var(--padR) calc(40px + var(--kh,0px)) var(--padL)}
 #left,#right{position:relative;isolation:isolate;display:grid;gap:10px;align-content:start;grid-template-columns:minmax(0,1fr)}
 #left{margin-bottom:10px}
 #pad{grid-area:1/1;align-self:end;position:relative;z-index:2}
-.pad{background:var(--pad);border-top:1px solid var(--line);padding:6px 10px var(--sab)}
+.pad{touch-action:none;background:var(--pad);border-top:1px solid var(--line);padding:6px 10px var(--sab)}
 #pad:empty{display:none}
 /* top bar */
 .bar{display:flex;align-items:center;gap:8px;height:48px}.bar h1{font-size:21px;font-weight:700;flex:1;white-space:nowrap}
@@ -106,13 +107,13 @@ body{--cut:0px}
 .ks{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,5fr);gap:9px}
 .kl,.kr{display:grid;gap:5px}.kl{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:45px 45px 5px 45px 45px}.kl .key:nth-child(n+7){grid-row:4}.kl .key:nth-child(n+10){grid-row:5}.kr{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:45px 45px 5px 45px 45px}
 .kr hr{grid-column:1/-1;border:0;border-radius:3px;background:linear-gradient(90deg,var(--teal),var(--purple))}
-.key{cursor:pointer;display:grid;place-items:center;border-radius:13px;background:var(--key);border:1px solid var(--rule);font-size:23px;font-weight:500;text-align:center;min-height:45px}
+.key{touch-action:none;cursor:pointer;display:grid;place-items:center;border-radius:13px;background:var(--key);border:1px solid var(--rule);font-size:23px;font-weight:500;text-align:center;min-height:45px}
 .key{transition:background-color .22s ease}.key.hit{background:var(--hit);transition:none}.key.go.hit,.key.ar.hit,.key.cl.hit{background:color-mix(in srgb,currentColor 24%,var(--key))}.key.go.hit{background:color-mix(in srgb,var(--go) 78%,var(--gotx))}.key.n{color:var(--teal)}.key.d{color:var(--purple)}
 .ka{display:grid;grid-template-columns:1fr 1.1fr 1fr 1fr 1.6fr;gap:6px;margin-top:6px}.ka .key{font-size:18px;font-weight:600;min-height:46px}
 .key.cl{background:var(--clr);color:var(--red)}.key.ar{background:var(--bluebg);color:var(--blue)}.key.go{background:var(--go);color:var(--gotx)}
 /* sheet + screenshot view */
 .scrim{position:fixed;inset:0 0 var(--cut);background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:9}.scrim:empty,.shotv:empty{display:none}
-.sh{background:var(--sheet);border:1px solid var(--line);border-radius:24px 24px 0 0;width:100%;max-width:560px;max-height:calc(100dvh - 240px);overflow-y:auto;padding:18px 16px var(--sab)}
+.sh{background:var(--sheet);border:1px solid var(--line);border-radius:24px 24px 0 0;width:100%;max-width:560px;max-height:max(calc(100dvh - 240px),min(100dvh - 24px,360px));overflow-y:auto;padding:18px 16px var(--sab)}
 .sh h2{font-size:20px}.sh p{color:var(--mut);margin-top:4px;font-size:15px}.sh .op{display:grid;gap:8px;margin-top:14px}
 .o1{min-height:52px;border-radius:14px;background:var(--box);padding:8px 14px;font-weight:600;width:100%}.o1 small{display:block;color:var(--mut);font-size:14.5px;font-weight:500}.o1.x{color:var(--red)}.o1.p{background:var(--go);color:var(--gotx);text-align:center}
 .ln{display:flex;gap:8px}.ln .o1:first-child{flex:1}.ln .del{width:84px;text-align:center;color:var(--red)}
@@ -160,7 +161,7 @@ body{--strip:0px;--band:0px}
 [data-size=tall] .c{font-size:14.5px;padding:0 2px}
 [data-size=side] #skw{height:340px}[data-size=tall] #skw{height:380px}
 @media(max-width:439px){.pad{padding-left:4px;padding-right:4px}.ks{gap:5px;grid-template-columns:minmax(0,2.98fr) minmax(0,5fr)}.kl,.kr{column-gap:3px}}
-@media(max-width:400px){#drill .v{font-size:40px}.ph .v{font-size:28px}}
+@media(max-width:400px){.ph .v{font-size:28px}}
 /* motion: the rest is in motion.js */
 button{transition:scale .16s cubic-bezier(.23,1,.32,1)}button:active{scale:.98}
 .sh .seg button{transition:scale .16s cubic-bezier(.23,1,.32,1),background-color .18s,border-color .18s,color .18s}

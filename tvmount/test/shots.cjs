@@ -34,7 +34,7 @@ const doc = (cur, mode) => JSON.stringify({ jobs: [simple, pro, warn], cur, mode
     await p.goto(`http://127.0.0.1:${server.address().port}/tvmount/`); await p.waitForTimeout(250);
     const shot = n => p.screenshot({ path: path.join(out, `${s.name}${n}.png`) });
     await shot('');
-    if (s.acts) { await p.tap('#f-bBot'); await p.waitForTimeout(500); await shot('-typing'); await p.tap('#pad [data-v=done]'); await p.locator('[data-a=shot]').first().tap(); await p.waitForTimeout(500); await shot('-screenshot-view'); }
+    if (s.acts) { await p.tap('#f-bBot'); await p.waitForTimeout(500); await shot('-typing'); await p.tap('#pad [data-v=done]'); await p.evaluate(() => ['main', 'left', 'right'].forEach(i => { document.getElementById(i).scrollTop = 0; })); await p.waitForTimeout(500); await p.locator('[data-a=shot]').first().tap(); await p.waitForTimeout(500); await shot('-screenshot-view'); }
     await c.close();
   };
   for (let i = 0; i < todo.length; i += 4) await Promise.all(todo.slice(i, i + 4).map(one));

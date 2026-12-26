@@ -21,10 +21,10 @@ function J(){return D.jobs[D.cur]}
 // The older app's document as jobs. Tabs become locations, in the same order.
 function fromOld(doc){return{jobs:doc.tabs.map(t=>X.fromTab(t,doc.settings.mode)),cur:Math.max(0,doc.tabs.findIndex(t=>t.id===doc.current)),mode:doc.settings.mode,prec:doc.settings.prec,dec:doc.settings.dec,lib:doc.lib,shut:{room:1}}}
 // Anything read back is checked box by box, so a damaged backup can't put a wrong number in.
-function cleanF(f){const o={};for(const id in L)if(f&&f[id]){const e=f[id],s=(x,r)=>typeof x==='string'&&r.test(x)?x:'';o[id]={s:s(e.s,/^-?$/),w:s(e.w,/^\d{0,5}\.?\d{0,5}$/),n:s(e.n,/^\d{0,2}$/),d:s(e.d,/^\d{0,2}$/)}}return o}
+function cleanF(f){const o={};for(const id in L)if(f&&f[id]){const e=f[id],s=(x,r)=>typeof x==='string'&&r.test(x)?x:'';o[id]={s:s(e.s,/^-?$/),w:s(e.w,/^\d{0,6}\.?\d{0,6}$/),n:s(e.n,/^\d{0,2}$/),d:s(e.d,/^\d{0,2}$/)}}return o}
 function inn(x,a){return a.includes(x)?x:a[0]}
 function str(x){return typeof x==='string'?x.slice(0,60):''}
-function clean(x){return{name:str(x.name).slice(0,40)||'TV',start:inn(x.start,['floor','mantle','counter','ceiling']),bar:inn(x.bar,['none','wall','tv']),place:inn(x.place,['gap','center']),est:SIZES.includes(x.est)?x.est:0,center:inn(x.center,['half','marks']),from:inn(x.from,['left','right']),studsFrom:inn(x.studsFrom,['center','edge']),need:inn(x.need,[0,1,2,3]),box:inn(x.box,['auto','set']),tvName:str(x.tvName),mountName:str(x.mountName),f:cleanF(x.f),last:L[x.last]?x.last:''}}
+function clean(x){return{name:str(x.name).slice(0,40)||'TV',start:inn(x.start,['floor','mantle','counter','ceiling']),bar:inn(x.bar,['none','wall','tv']),place:inn(x.place,['gap','center']),est:SIZES.includes(x.est)?x.est:0,center:inn(x.center,['half','marks']),from:inn(x.from,['left','right']),studsFrom:inn(x.studsFrom,['center','edge']),need:inn(x.need,[0,1,2,3]),box:inn(x.box,['auto','set']),tvName:str(x.tvName),mountName:str(x.mountName),f:cleanF(x.f),last:L[x.last]?x.last:'',level:inn(x.level,['','mantle','counter'])}}
 function fromBackup(n,cur,shut){const l=Store.normalize({lib:n.lib||{}}).lib;return{jobs:n.jobs.map(clean),cur:n.jobs[cur]?cur:0,mode:n.mode==='pro'?'pro':'simple',prec:inn(n.prec,[16,8,32]),dec:n.dec===true,lib:l,shut:shut&&typeof shut==='object'?shut:{room:1}}}
 
 /* ============ page ============ */
@@ -191,7 +191,7 @@ const look=()=>Motion.look();
 let fold=false;const at=new Map(),scrollers=()=>getComputedStyle($('main')).display==='contents'?[$('left'),$('right')]:[$('main')];
 const thOf=s=>parseFloat(s.style.getPropertyValue('--th'))||0,setTh=(s,h)=>s.style.setProperty('--th',h+'px');
 // Gives every pane the room of the top as it is now. What it shows stays where it is.
-function room(){const h=$('top').offsetHeight;for(const s of[$('main'),$('left'),$('right')])if(!scrollers().includes(s))s.style.removeProperty('--th');for(const s of scrollers()){const d=h-thOf(s),y=s.scrollTop;if(d){setTh(s,h);s.scrollTop=y+d}}}
+function room(){const h=$('top').offsetHeight;for(const s of[$('main'),$('left'),$('right')])if(!scrollers().includes(s))s.style.removeProperty('--th');for(const s of scrollers()){const d=h-thOf(s),y=s.scrollTop;if(d){const at0=!thOf(s)&&y<=0;setTh(s,h);s.scrollTop=at0?0:y+d}}}   // a pane new to its room, as when the app opens, starts at its top
 function setFold(f){
   if(f===fold)return;fold=f;const was=look(),h0=$('top').offsetHeight;document.body.classList.toggle('slim',f||!!sel&&['phone','closed','side'].includes(document.body.dataset.size));
   const h=$('top').offsetHeight,moved=[];
@@ -246,7 +246,7 @@ function sizeOf(){const w=innerWidth,h=innerHeight;
 function select(id){
   if(sel===id)return;if(leave(()=>select(id)))return;
   const b=$('f-'+id);if(!b){for(const c in D.shut)D.shut[c]=c==='room'?D.shut[c]:0;if(PRO.includes(id))D.mode='pro'}
-  sel=id;before=Object.assign(blank(),J().f[id]);fresh={s:1,w:1,n:1,d:1};draw();
+  key.part='w';sel=id;before=Object.assign(blank(),J().f[id]);fresh={s:1,w:1,n:1,d:1};draw();
 }
 // Leaving a box that made the numbers disagree asks which number should change.
 function leave(then){
@@ -275,10 +275,11 @@ function key(k){
 
 /* ============ start point ============ */
 function setStart(to){
-  const j=J();if(to===j.start)return;const from=j.start,ids=REL.filter(id=>parse(j.f[id]).st!=='empty');
-  const go=conv=>{if(conv){const news=ids.map(id=>{const rel=R.val(id)*sign(j,id),now=R.now(rel);const p=X.refOf(j,to);const x=to==='floor'?now-R.ff:to==='ceiling'?p-now:now-p;return[id,entry(x)]});news.forEach(([id,e])=>j.f[id]=e)}j.start=to;j.last='';save();draw()};
+  const j=J();if(to===j.start)return;const from=j.start,ends=X.shelf(j)?from:j.level||'',other=['mantle','counter'].includes(to)&&ends&&ends!==to;   // the right end and the length belong to one of the two
+  const refTo=()=>other?X.num(j,to):X.refOf(j,to),ids=REL.filter(id=>parse(j.f[id]).st!=='empty');
+  const go=conv=>{if(conv){const news=ids.map(id=>{const rel=R.val(id)*sign(j,id),now=R.now(rel);const p=refTo();const x=to==='floor'?now-R.ff:to==='ceiling'?p-now:now-p;return[id,entry(x)]});news.forEach(([id,e])=>j.f[id]=e)}if(other){delete j.f.hR;delete j.f.mlen}j.level=['mantle','counter'].includes(to)?to:ends;j.start=to;j.last='';save();draw()};
   if(!ids.length)return go(false);
-  const can=ids.every(id=>R.val(id)!==undefined&&R.now(R.val(id)*sign(j,id))!==undefined)&&(to==='floor'||X.refOf(j,to)!==undefined);
+  const can=ids.every(id=>R.val(id)!==undefined&&R.now(R.val(id)*sign(j,id))!==undefined)&&(to==='floor'||refTo()!==undefined);
   const nm={floor:'above the floor',mantle:'above the mantle',counter:'above the counter',ceiling:'below the ceiling'},n0=low(L[ids[0]])+' '+raw(j.f[ids[0]])+'"';
   const o=[];if(can)o.push({t:'Keep the same spot on the wall',s:'The numbers change to match',f:()=>go(true)});
   o.push({t:'Keep the numbers as typed',s:n0+' becomes '+nm[to],f:()=>go(false)},{t:'Cancel',f(){}});
@@ -348,18 +349,19 @@ async function api(method,path='',body){
 // The site's list, plus what is only on this phone. Before the first sync that is everything.
 function setLib(srv){
   if(!Array.isArray(srv.tvs)||!Array.isArray(srv.mounts))throw new Error('server');
-  if(!D.lib.synced)LISTS.forEach(k=>D.lib[k].forEach(x=>{x.local=true}));
+  // Before the first sync the site's own copy wins. After that, one marked local was saved here since, so it replaces the site's.
+  if(!D.lib.synced)LISTS.forEach(k=>D.lib[k]=D.lib[k].filter(x=>x.edited||!srv[k].some(y=>norm(y.model)===norm(x.model))).map(x=>Object.assign(x,{local:true})));
   const o={synced:true};
-  for(const k of LISTS)o[k]=srv[k].filter(x=>x&&x.id).map(x=>{const c=Object.assign({id:String(x.id)},Store.conform(k==='tvs'?Store.TV_ITEM:Store.MOUNT_ITEM,x));
+  for(const k of LISTS)o[k]=srv[k].filter(x=>x&&x.id&&!D.lib[k].some(y=>y.local&&norm(y.model)===norm(x.model))).map(x=>{const c=Object.assign({id:String(x.id)},Store.conform(k==='tvs'?Store.TV_ITEM:Store.MOUNT_ITEM,x));
     if(k==='tvs')for(const f of['vesaW','vesaH'])if(isNum(c[f])&&c[f]<40)c[f]=Store.vesaMm(c[f]);   // saved in inches by an app from before millimeters
-    return c}).concat(D.lib[k].filter(x=>x.local&&!srv[k].some(y=>norm(y.model)===norm(x.model))));
+    return c}).concat(D.lib[k].filter(x=>x.local));
   D.lib=o;save();
 }
 const askPass=then=>ask('Passcode','',v=>{setPass(v);then()},'Saved TVs and mounts are shared with everyone who uses this site. The passcode lets this phone change them.','password');
 const pending=()=>LISTS.flatMap(k=>D.lib[k].filter(x=>x.local).map(x=>[k,x]));
 async function pushLocal(){
   if(!pending().length||!getPass())return;
-  try{for(const[k,x]of pending()){const i=Object.assign({},x);delete i.local;setLib((await api('PUT','/'+kindOf(k),i)).lib)}toast('Saved for everyone')}
+  try{for(const[k,x]of pending()){const i=Object.assign({},x);delete i.local;delete i.edited;const r=await api('PUT','/'+kindOf(k),i);delete x.local;delete x.edited;setLib(r.lib)}toast('Saved for everyone')}
   catch(e){toast(e.pass?'Wrong passcode':'Saved on this phone. It is shared once the site can be reached.')}
 }
 async function syncLib(){try{setLib(await api('GET'));await pushLocal();return true}catch(e){return false}}
@@ -384,7 +386,7 @@ function use(k,x){
   sheet('Is this the TV it was measured on?','The saved '+low(L[w])+', '+v+', only fits the TV it was measured on'+(isNum(x.tvH)?', which is '+fmt(x.tvH)+' tall'+(H!==undefined?'. This one is '+fmt(H):''):'')+'.',
    [{t:'No, leave that one out',s:'Use the rest, then measure the bracket on this TV',f:()=>{X.applyMount(j,x,false);fin()}},{t:'Yes, use '+v,f:()=>{X.applyMount(j,x,true);fin()}},{t:'Cancel',f(){}}]);
 }
-function put(k,item){const a=D.lib[k],i=a.findIndex(x=>norm(x.model)===norm(item.model));Store.upsert(a,Object.assign({},i>=0?a[i]:{},item)).local=true;done()}
+function put(k,item){const a=D.lib[k],i=a.findIndex(x=>norm(x.model)===norm(item.model));Store.upsert(a,Object.assign({},i>=0?a[i]:{},item,{local:true,edited:true}));done()}
 function saveItem(k){
   const tv=k==='tvs',item=tv?X.tvItem(J()):X.mountItem(J()),some=Object.keys(item).some(f=>f!=='tvH'&&isNum(item[f]));
   if(!some)return sheet('Nothing to save yet',tv?'Type the TV height first. A size chip is only an estimate.':'Type the bracket numbers first.',[{t:'OK',p:1,f(){}}]);
@@ -542,8 +544,8 @@ function drawShot(){
 /* ============ events ============ */
 const A={
   sel:select,key,job:i=>{if(leave(()=>A.job(i)))return;D.cur=+i;Z={k:1,x:0,y:0};done()},
-  addjob:()=>ask('Name the new location','Room '+(D.jobs.length+1),v=>{D.jobs.push(newJob(v));D.cur=D.jobs.length-1;done()}),
-  fold:id=>{D.shut[id]=D.shut[id]?0:1;done()},mode:m=>{if(leave(()=>A.mode(m)))return;D.mode=m;done()},
+  addjob:()=>{if(leave(()=>A.addjob()))return;draw();ask('Name the new location','Room '+(D.jobs.length+1),v=>{D.jobs.push(newJob(v));D.cur=D.jobs.length-1;done()})},
+  fold:id=>{const c=sel&&$('f-'+sel)?.closest('.card');if(c&&c.dataset.k===id&&leave(()=>A.fold(id)))return;D.shut[id]=D.shut[id]?0:1;done()},mode:m=>{if(leave(()=>A.mode(m)))return;D.mode=m;done()},
   size:s=>{const j=J();sel=null;j.est=j.est===+s?0:+s;j.f.H=blank();j.f.W=blank();j.tvName='';done()},
   start:s=>{if(leave(()=>A.start(s)))return;draw();setStart(s)},
   bar:b=>{if(leave(()=>A.bar(b)))return;J().bar=b;J().last='';done();if(R.G.bad)fix('main')},place:b=>{if(leave(()=>A.place(b)))return;J().place=b;J().last='';done();if(R.G.bad)fix('main')},
@@ -555,7 +557,29 @@ const A={
   menu,op:i=>run(+i),opd:i=>run(+i,true),
   shot:()=>{if(leave(()=>A.shot()))return;shot='client';draw();Motion.shotIn()},view:v=>{shot=v;drawShot();Motion.enter($('shot').querySelector('.dr'),{opacity:.2},180);Motion.enter($('shot').querySelector('.cap'),{opacity:.2},180)},closeshot:()=>{shot=null;Motion.shotOut();$('shot').className='shotv'},fit:()=>zoomTo(1,0,0),bare:()=>$('shot').classList.toggle('bare')
 };
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;tapped=b.closest('#app')&&!b.closest('#pad')?{a:b.dataset.a,v:b.dataset.v}:null;A[b.dataset.a](b.dataset.v)});
+  /* Taps. The keypad types as the finger lands, like the iPhone's own keyboard: with a click, two thumbs that overlap or a finger that rolls
+     type nothing. A key counts where it comes to rest, so typing can start while the keypad still slides up. Done and the arrows wait for the
+     finger to lift. The click that follows is dropped. So is the second of two quick taps in one place when the first put something else there. */
+  let last={t:-1e9};const held=new Map(),HOLD=['done','prev','next'];
+  const near=(e,ms)=>performance.now()-last.t<ms&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<24,note=(e,id)=>{last={t:performance.now(),x:e.clientX,y:e.clientY,id}};
+  const keyUnder=(e,far)=>{let best=null,d=far;const y=e.clientY+Motion.shiftOf($('pad'));for(const k of $('pad').querySelectorAll('.key')){const r=k.getBoundingClientRect(),q=Math.hypot(Math.max(r.left-e.clientX,0,e.clientX-r.right),Math.max(r.top-y,0,y-r.bottom));if(q<d){d=q;best=k}}return best};
+  document.addEventListener('pointerdown',e=>{
+    if(e.button||!$('pad').firstChild||e.target.closest('#sheet,#shot'))return;const r=$('pad').getBoundingClientRect(),y=e.clientY+Motion.shiftOf($('pad'));
+    if(y<r.top||e.clientX<r.left||e.clientX>r.right)return;e.preventDefault();
+    const twice=near(e,350)&&last.id!=='key';note(e,'key');if(twice)return;
+    const k=keyUnder(e,7);if(!k)return;Motion.light(e.pointerId,k);held.set(e.pointerId,k.dataset.v);if(!HOLD.includes(k.dataset.v))key(k.dataset.v);
+  },true);
+  document.addEventListener('pointerup',e=>{
+    const v=held.get(e.pointerId);if(!held.delete(e.pointerId))return;note(e,'key');
+    if(HOLD.includes(v)&&$('pad').firstChild&&keyUnder(e,16)?.dataset.v===v)key(v);
+  },true);
+  document.addEventListener('input',()=>{last={t:-1e9}},true);   // typed in between: not a double tap
+  document.addEventListener('pointercancel',e=>held.delete(e.pointerId),true);
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('[data-a]'),id=b?b.dataset.a+' '+b.dataset.v:'';
+    if(e.detail){if(near(e,350)&&last.id!==id){e.preventDefault();return}note(e,id)}
+    if(!b){if(e.target===$('sheet')&&!$('sheet').querySelector('input,textarea')){const i=ops.findIndex(o=>/^(Cancel|Close|Back|OK)$/.test(o.t));if(i<0)closeSheet();else run(i)}return}
+    tapped=b.closest('#app')&&!b.closest('#pad')?{a:b.dataset.a,v:b.dataset.v}:null;A[b.dataset.a](b.dataset.v)});
 // Day and Night fade into each other.
 let tintT;function tint(){const c=document.documentElement.classList;c.add('tint');clearTimeout(tintT);tintT=setTimeout(()=>c.remove('tint'),320)}
 document.addEventListener('keydown',e=>{

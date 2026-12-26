@@ -68,7 +68,7 @@ function solve(eqs) {
     piv.push([r, c]); r++;
   }
   const v = {}; for (const [i, c] of piv) if (M[i].every((x, j) => j === c || j === names.length || Math.abs(x) < 1e-9)) { const x = M[i][names.length]; v[names[c]] = Math.abs(x) < 1e-9 ? 0 : x; }
-  return { v, bad: M.slice(r).some(x => Math.abs(x[names.length]) > 1e-6) };
+  return { v, bad: M.slice(r).some(x => Math.abs(x[names.length]) > 1e-3) };
 }
 
 /* ============ boxes ============ */

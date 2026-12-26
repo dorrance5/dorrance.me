@@ -138,9 +138,17 @@ const check = (name, ok, info) => { results.push(!!ok); console.log(`${ok ? 'ok 
       check('the TV is in and the old measurement is out', await h.box('H') === '32 1/2"' && await h.box('ht') === '–' && await h.box('vw') === '400 mm');
       await h.act('mounts'); await h.p.locator('#sheet [aria-label="Edit Mount A"]').tap(); await h.op('Rename'); await h.p.fill('#nm', 'Mount B'); await h.op('Save'); for (let i = 0; i < 30 && !shared.mounts.some(x => x.model === 'Mount B'); i++) await h.p.waitForTimeout(100); await h.p.waitForTimeout(300);
       check('rename on the site', shared.mounts.some(x => x.model === 'Mount B') && !shared.mounts.some(x => x.model === 'Mount A'), shared.mounts);
-      await h.p.locator('#sheet [aria-label="Edit Mount B"]').tap(); await h.op('Delete'); await h.op('Delete it'); await h.p.waitForTimeout(300);
+      await h.p.locator('#sheet [aria-label="Edit Mount B"]').tap(); await h.op('Delete'); await h.p.waitForTimeout(400); await h.op('Delete it'); await h.p.waitForTimeout(300);
       check('delete on the site', !shared.mounts.some(x => x.model === 'Mount B'));
       await h.c.close();
+    },
+    async resave() {   // a saved TV that is saved again replaces the one on the site
+      freshLib(); const h = await open({ seed: { 'tvmount.pass': 'abc' } }); await h.p.waitForFunction(() => window.TVM.D.lib.synced); await h.type('H', '33'); await h.act('savetv'); await h.p.fill('#nm', 'SHARED65'); await h.op('Save'); await h.toast('Saved for everyone');
+      check('saving a TV again replaces it on the site and here', shared.tvs.length === 1 && shared.tvs[0].h === 33 && !('local' in shared.tvs[0]) && await h.p.evaluate(() => window.TVM.D.lib.tvs.length === 1 && window.TVM.D.lib.tvs[0].h === 33 && !window.TVM.D.lib.tvs[0].local), shared.tvs); await h.c.close();
+    },
+    async ends() {   // the right end of a mantle is not the counter's
+      const h = await open(); await h.act('mode', 'pro'); await h.act('start', 'mantle'); await h.all({ H: '30', ht: '5', bot: '20', mantle: '50', hR: '52' }); await h.p.evaluate(() => { window.TVM.D.jobs[0].f.counter = { s: '', w: '36', n: '', d: '' }; window.TVM.draw(); });
+      await h.act('start', 'counter'); await h.op('Keep the same spot'); check('mantle to counter: the holes stay in the same spot', await h.p.evaluate(() => 36 + window.TVM.R.G.v.hole) === 96, await h.drill()); await h.c.close();
     },
     async older() {
       freshLib(); const d = Store.blank(), a = d.tabs[0], b = Store.addTab(d, 'Bedroom'); d.settings.mode = 'pro';
@@ -232,6 +240,33 @@ const check = (name, ok, info) => { results.push(!!ok); console.log(`${ok ? 'ok 
       await h.act('fold', 'tv'); await h.act('fold', 'tv'); await h.act('mode', 'pro'); await h.act('mode', 'simple'); await h.act('menu'); await h.op('Rename'); await h.op('Cancel'); await h.act('shot'); await h.act('closeshot'); await h.settle();
       check('nothing is left behind', await h.p.evaluate(() => !document.querySelector('.ghost') && !document.querySelector('#sheet').firstChild && !document.querySelector('#shot').firstChild)); await h.c.close();
     },
+    // Real fingers on the keypad, and taps while things still move (Chromium only).
+    async opens() {   // with many locations, on every screen
+      for (const [pose, size] of [...Object.entries(duo), ...Object.entries(wholeScreen).map(([k, v]) => ['whole ' + k, { width: v.width, height: v.homeHeight || v.height }])]) {
+        const h = await open({ size }); await h.p.evaluate(() => { const D = window.TVM.D; for (const n of ["Bedroom", "Over the mantle", "Upstairs den"]) D.jobs.push({ ...JSON.parse(JSON.stringify(D.jobs[0])), name: n }); window.TVM.draw(); });
+        await h.p.evaluate(() => { localStorage.setItem('tvmount.jobs', JSON.stringify(window.TVM.D)); }); await h.p.reload(); await h.p.waitForFunction(() => window.TVM); await h.settle();
+        const r = await h.p.evaluate(() => ({ tabs: document.querySelectorAll('.tab').length, stats: document.querySelector('.stats').getBoundingClientRect().top - document.querySelector('#top').getBoundingClientRect().bottom, menu: innerWidth - document.querySelector('[data-a=menu]').getBoundingClientRect().right, drill: innerWidth - document.querySelector('#drill').getBoundingClientRect().right }));
+        check(`${pose}: opens at the top, with the menu on the screen`, r.stats >= 0 && r.menu >= 8 && r.drill >= 8, r); await h.c.close();
+      }
+    },
+    async fingers() {
+      for (const [pose, size] of Object.entries(wholeScreen).map(([k, v]) => [k, { width: v.width, height: v.homeHeight || v.height }])) {
+        const h = await open({ size }), wait = ms => h.p.waitForTimeout(ms), F = (n, ok, i) => check(`${pose} fingers: ${n}`, ok, i);
+        const cdp = await h.c.newCDPSession(h.p).catch(() => null); if (!cdp) { console.log('skip fingers: this browser can\u2019t send them'); await h.c.close(); return; }
+        const send = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+        const at = (q, id = 0) => h.p.evaluate(([q, id]) => { const r = document.querySelector(q).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, id }; }, [q, id]);
+        const tap = async q => { await send('touchStart', q); await send('touchEnd'); }, click = q => h.p.evaluate(q => document.querySelector(q).click(), q), H = () => h.p.evaluate(() => window.TVM.D.jobs[0].f.H.w);
+        await click('#f-H'); await h.settle(); const a = await at('#pad [data-v=w3]', 1), b = await at('#pad [data-v=w5]', 2);
+        await send('touchStart', a); await send('touchStart', a, b); await send('touchEnd', b); await send('touchEnd'); await wait(100); F('two thumbs that overlap type both digits', await H() === '35', await H());
+        await click('#pad [data-v=clear]'); await wait(400); await send('touchStart', a); await send('touchMove', { ...a, x: a.x + 9, y: a.y + 12 }); await send('touchMove', { ...a, x: a.x + 12, y: a.y + 16 }); await send('touchEnd'); await wait(100); F('a finger that rolls still types, once', await H() === '3', await H());
+        await click('#pad [data-v=clear]'); await click('#pad [data-v=done]'); await h.settle();
+        await click('#f-H'); await wait(30); await tap(a); await h.settle(); F('a key tapped while the keypad slides up is the one that lands there', await H() === '3', await H());
+        await wait(400); const d = await at('#pad [data-v=done]'); await tap(d); await wait(50); await tap(d); await h.settle(); F('two taps on Done open nothing behind it', !(await h.p.$('.f.sel')));
+        await click('[data-a=menu]'); await h.settle(); await wait(400); await tap({ x: 60, y: 40, id: 0 }); await h.settle(); F('a tap outside a sheet closes it', !(await h.p.$('#sheet h2')));
+        await click('#f-H'); await h.settle(); await click('[data-a=fold][data-v=tv]'); await h.settle(); F('folding the card being typed in puts the keypad away', !(await h.p.$('#pad .key')));
+        await h.c.close();
+      }
+    },
     async sizes() {
       for (const [pose, size] of Object.entries(duo)) {
         const h = await open({ size }); await h.p.evaluate(() => { document.querySelector('[data-v="pro"]').click(); }); await h.p.tap('#f-H'); await h.settle();
@@ -264,8 +299,8 @@ const check = (name, ok, info) => { results.push(!!ok); console.log(`${ok ? 'ok 
       check('every script the page loads is in the offline list', [...html.matchAll(/src="([^"]+)"/g)].every(m => sw.includes(m[1])));
     }
   };
-  const run = Object.entries(parts).filter(([k]) => k !== 'library' && k !== 'older').map(([k, f]) => f().catch(e => check(k + ' ran', false, e.message.split('\n').slice(0, 3))));
-  await Promise.all(run); for (const k of ['library', 'older']) await parts[k]().catch(e => check(k + ' ran', false, e.message.split('\n').slice(0, 3)));   // these two share the stand-in site
+  const run = Object.entries(parts).filter(([k]) => !['library', 'resave', 'older'].includes(k)).map(([k, f]) => f().catch(e => check(k + ' ran', false, e.message.split('\n').slice(0, 3))));
+  await Promise.all(run); for (const k of ['library', 'resave', 'older']) await parts[k]().catch(e => check(k + ' ran', false, e.message.split('\n').slice(0, 3)));   // these share the stand-in site
   check('no console errors', errors.length === 0, errors);
   await browser.close(); server.close();
   const failed = results.filter(r => !r).length;

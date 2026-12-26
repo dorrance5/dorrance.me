@@ -76,14 +76,15 @@ function look() {
 function play(o, { pad = false, job = null, tap = null } = {}) {
   if (!o) return;
   const now = nodes(), ms = pad ? PANEL_IN : 240, ease = pad ? PANEL : EASE;
-  if (job !== null) for (const p of ['left', 'right']) enter($(p), { opacity: 0, transform: `translateX(${job * 16}px)` }, 220, EASE, { opacity: 0 });
+  if (job !== null) for (const p of ['left', 'right']) enter($(p), { opacity: .4, transform: `translateX(${job * 16}px)` }, 220, EASE, { opacity: .4 });   // not from 0: the page would go blank
   const folds = o.slim !== document.body.classList.contains('slim'); if (folds) head(o, ms, ease);
   for (const [k, n] of now) {
     if (folds && k.startsWith('top')) continue;
     const was = o.at.get(k), r = n.getBoundingClientRect(); if (!r.height) continue;
     if (job !== null && !k.startsWith('top')) continue;
     if (!was || !was.r.height) { if (seen(r)) enter(n, { opacity: 0 }, 220); continue; }
-    const dx = was.r.left - r.left, dy = was.r.top - r.top;
+    const dx = was.r.left - r.left, low = was.r.bottom - r.bottom; let dy = was.r.top - r.top;
+    if (k === 'left rows' && Math.abs(low) < Math.abs(dy)) dy = low;   // it grew upward: its lower edge stays, so it must not slide under what is below it
     if ((Math.abs(dx) > 1 || Math.abs(dy) > 1) && (seen(r) || seen(was.r))) {
       if (Math.abs(dx) > 40 || Math.abs(dy) > innerHeight) enter(n, { opacity: 0 }, 220);
       else enter(n, { transform: `translate(${dx}px,${dy}px)` }, ms, ease);
@@ -111,11 +112,12 @@ function play(o, { pad = false, job = null, tap = null } = {}) {
   if (job === null) tint('.c', o.on, { backgroundColor: 'var(--box)', borderColor: 'var(--line)', color: 'var(--tx)' }, { backgroundColor: 'var(--ab)', borderColor: 'var(--ac)', color: 'var(--ac)' });
   tint('.tab', o.on, { backgroundColor: 'var(--card)', borderColor: 'var(--line)', color: 'var(--tx)' }, { backgroundColor: 'var(--bluebg)', borderColor: 'var(--onln)', color: 'var(--blue)' });
   tint('.f', o.sel, { borderColor: 'var(--fline)', boxShadow: '0 0 0 0 var(--ab)' }, { borderColor: 'var(--ac)', boxShadow: '0 0 0 3px var(--ab)' });
-  if (o.drill !== drillText()) for (const x of $('drill').querySelectorAll('.v,.s,.m,.w')) enter(x, { opacity: .35 }, 200, 'ease');
+  const typing = !!$('pad').firstChild;   // each key changes the numbers: they change at once, without a flicker
+  if (!typing && o.drill !== drillText()) for (const x of $('drill').querySelectorAll('.v,.s,.m,.w')) enter(x, { opacity: .35 }, 200, 'ease');
   if (tap && tap.isConnected) enter(tap, { scale: '.98' }, 160);
   // the old sketch fades off the new one
   const w = $('skw'), v = w && w.querySelector('svg');
-  if (v && o.svg && v !== o.svg && job === null && w.clientWidth && seen(w.getBoundingClientRect()) && v.innerHTML !== o.view) { const g = picture(o.svg); g.classList.add('ghost'); Object.assign(g.style, { position: 'absolute', inset: 0 }); w.append(g); exit(g, g, { opacity: 0 }, 220, 'ease'); }
+  if (!typing && v && o.svg && v !== o.svg && job === null && w.clientWidth && seen(w.getBoundingClientRect()) && v.innerHTML !== o.view) { const g = picture(o.svg); g.classList.add('ghost'); Object.assign(g.style, { position: 'absolute', inset: 0 }); w.append(g); exit(g, g, { opacity: 0 }, 220, 'ease'); }
 }
 
 /* ---- sheets and the screenshot view ---- */
@@ -145,11 +147,12 @@ function shotOut() {
 
 /* ---- touch ---- */
 // A key lights up under the finger at once and fades after it, long enough to see on a quick tap.
-let lit = null;
-const unlit = () => { const k = lit; lit = null; if (k) setTimeout(() => k.classList.remove('hit'), 50); };
-document.addEventListener('pointerdown', e => { unlit(); lit = e.target.closest && e.target.closest('.key'); if (lit) lit.classList.add('hit'); });
-for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, unlit);
+// Each finger has its own key: app.js says which, because the keypad may still be sliding under it.
+const lit = new Map();
+const light = (id, k) => { unlit(id); lit.set(id, k); k.classList.add('hit'); };
+const unlit = id => { const k = lit.get(id); lit.delete(id); if (k) setTimeout(() => { if (![...lit.values()].includes(k)) k.classList.remove('hit'); }, 50); };
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, e => unlit(e.pointerId), true);
 document.addEventListener('touchstart', () => {}, { passive: true });   // without a listener iOS does not show :active
 
-window.Motion = { look, play, fold, padIn, padOut, sheetIn, sheetOut, shotIn, shotOut, enter, calm };
+window.Motion = { light, shiftOf, look, play, fold, padIn, padOut, sheetIn, sheetOut, shotIn, shotOut, enter, calm };
 })();
