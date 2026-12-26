@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<!-- The page goes behind the clock and keeps clear of it itself. With "default" iOS starts the page under the clock and keeps that space, empty,
+     when the phone is turned sideways (WebKit bug 336512). iOS reads this only when the icon is added; an older icon goes on as before. -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TV Mount">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4F4F5">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141517">
@@ -36,7 +38,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 /* Fixed to the visible page, not to the body: in a home screen app 100vh also counts the status bar above the page (WebKit bug 316008), so on
    the open phone held upright the bottom row of keys was off the screen. --cut: after a turn iOS may give the page that full height too. */
 body{--cut:0px}
-@media (display-mode:standalone) and (min-width:600px) and (max-width:745px) and (max-aspect-ratio:18/25){body{--cut:12.3vw}}
+@media (display-mode:standalone) and (min-width:600px) and (max-width:745px) and (max-aspect-ratio:18/25){body{--cut:max(0px,12.3vw - env(safe-area-inset-top))}}   /* 0 when the page itself goes behind the clock: then iOS gives the inset */
 #app{position:fixed;inset:0 0 var(--cut);display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
 /* The top lies over the page too, so it can fold away while the page scrolls without the page changing size. --th is the room kept for it. */
 #top{position:absolute;inset:0 0 auto;z-index:2;background:var(--bg);padding:calc(8px + var(--padT)) var(--padR) 8px var(--padL);display:grid;grid-template-columns:minmax(0,1fr);gap:6px;align-content:start}
@@ -156,7 +158,11 @@ body{--strip:0px;--band:0px}
 /* open upright, 669x951: the status row lies along the top, 12.3% of the width tall. A home screen app starts below that row by itself. */
 [data-size=tall] .stats{gap:7px}[data-size=tall] .stat{padding:7px 9px}[data-size=tall] .stat .v{font-size:17.5px;line-height:1.35;letter-spacing:-.01em}[data-size=tall] .stat .s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [data-size=tall]{--padT:12.3vw;--padL:12px;--padR:12px}
-@media (display-mode:standalone){[data-size=tall]{--padT:0px}}
+@media (display-mode:standalone){[data-size=tall]{--padT:env(safe-area-inset-top)}}
+/* Behind the clock the page is dark in Day too: there iOS writes the clock in white. .clock (app.js): this icon puts the page behind it. */
+.clock::before{content:"";position:fixed;z-index:30;top:0;right:0;background:#131416;pointer-events:none}
+.clock[data-size=tall]::before,.clock[data-size=phone]::before{left:0;height:env(safe-area-inset-top)}
+.clock[data-size=side]::before{width:var(--strip);height:12.4vw;border-radius:0 0 0 18px}.clock[data-size=closed]::before{width:var(--strip);height:44vw;border-radius:0 0 0 18px}
 [data-size=tall] #left{padding-bottom:calc(40px + var(--kh,0px))}[data-size=tall] #pad{grid-column:1/-1}
 [data-size=tall] .c{font-size:14.5px;padding:0 2px}
 [data-size=side] #skw{height:340px}[data-size=tall] #skw{height:380px}

@@ -250,6 +250,19 @@ const check = (name, ok, info) => { results.push(!!ok); console.log(`${ok ? 'ok 
         check(`${pose}: opens at the top, with the menu on the screen`, r.stats >= 0 && r.menu >= 8 && r.drill >= 8, r); await h.c.close();
       }
     },
+    async clock() {   // from the home screen: a new icon puts the page behind the clock and iOS gives the inset; an older icon does not
+      for (const [icon, top, height] of [['new', 82, 951], ['old', 0, 869], ['old, full height after a turn', 0, 951]]) {
+        const h = await open({ url: base.replace('/tvmount/', '/app/tvmount/'), size: { width: 669, height } }), cdp = await h.c.newCDPSession(h.p).catch(() => null); if (!cdp) { await h.c.close(); return; }
+        await h.p.evaluate(() => { const m = window.matchMedia.bind(window); window.matchMedia = q => /standalone/.test(q) ? { matches: true } : m(q); });
+        const inset = t => cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: t, topMax: t } }), turn = async (width, height, t) => { await inset(t); await h.p.setViewportSize({ width, height: height - 1 }); await h.p.waitForTimeout(150); await h.p.setViewportSize({ width, height }); await h.p.waitForTimeout(250); };
+        const at = () => h.p.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(), c = getComputedStyle(document.body, '::before'); return { bar: Math.round(r('#top .bar').top), end: Math.round(r('#app').bottom), dark: c.content === 'none' ? 0 : parseFloat(c.height) }; });
+        await turn(669, height, top); const a = await at(); check(`${icon} icon, upright: clear of the clock, down to the end of the screen`, a.bar === top + 8 && Math.abs(a.end - (icon.includes('full') ? 869 : height)) <= 1 && Math.abs(a.dark - top) <= 1, a);
+        await turn(951, 669, 0); const b = await at(); check(`${icon} icon, turned sideways: no gap at the top`, b.bar === 8 && b.end === 669 && (b.dark > 100) === (top > 0), b);
+        await h.p.evaluate(() => { document.documentElement.removeAttribute('data-mode'); }); if (top && process.env.CLOCK_SHOTS) await h.p.screenshot({ path: process.env.CLOCK_SHOTS + '/side.png' });
+        await turn(669, height, top); const c = await at(); check(`${icon} icon, turned back: as before`, JSON.stringify(c) === JSON.stringify(a), [a, c]); if (top && process.env.CLOCK_SHOTS) await h.p.screenshot({ path: process.env.CLOCK_SHOTS + '/up.png' });
+        await h.act('shot'); await h.p.waitForTimeout(300); check(`${icon} icon: the screenshot view is clear of the clock`, await h.p.evaluate(() => document.querySelector('.shotv .in').getBoundingClientRect().top) >= top + 6); await h.c.close();
+      }
+    },
     async turns() {   // the phone turned and turned back, with the short page iOS gives it sideways (WebKit bug 336512)
       const h = await open({ size: { width: 669, height: 869 } }), ys = [];
       for (const [width, height] of [[951, 587], [669, 869], [951, 669], [669, 869]]) { await h.p.setViewportSize({ width, height }); await h.p.waitForTimeout(250); ys.push(await h.p.evaluate(() => ['main', 'left', 'right'].map(i => document.getElementById(i).scrollTop).join())); }

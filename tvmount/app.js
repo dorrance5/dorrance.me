@@ -126,7 +126,7 @@ function draw({still=false}={}){
   const was=look(),anchor=anchorNow();
   R=X.compute(J(),{pro:pro()});const j=J(),v=R.v;
   known={...(R.G.bad?{}:v),...(R.C.bad?{}:R.C.v)};if(R.West&&R.W!==undefined)known.W=R.W;
-  const size=sizeOf();document.body.dataset.size=size;const cls=document.body.classList;if(job0&&job0.j!==J())fold=false;
+  const size=sizeOf();document.body.dataset.size=size;clock(size);const cls=document.body.classList;if(job0&&job0.j!==J())fold=false;
   cls.toggle('slim',fold||!!sel&&['phone','closed','side'].includes(size));cls.toggle('solo',!!sel&&(size==='phone'||size==='closed'));
   const keep=document.activeElement&&document.activeElement.id,stats=statsHTML();
   const tx=document.querySelector('.tabs')?.scrollLeft||0;
@@ -246,6 +246,12 @@ function padHTML(still){
 // calculator, 2026-12-24). So the keys are plain boxes, and one that is moved anyway is put back. pins is a limit.
 let pins=200;const pinner=new MutationObserver(l=>l.forEach(m=>{if(m.target.hasAttribute('style')&&pins-->0)m.target.removeAttribute('style')}));
 // The iPhone Duo by the shape of its page, at 100% or at Lens's 90%: closed 466x678 or 518x753, sideways 951x669 or 1057x721, upright 669x951.
+// Whether this icon puts the page behind the clock. Only upright does iOS say so (a top inset), so it is remembered for sideways and closed.
+function clock(size){
+  if(!matchMedia('(display-mode:standalone)').matches)return;let on=false;
+  try{if((size==='tall'||size==='phone')&&parseFloat(getComputedStyle($('top')).paddingTop)>38)localStorage.setItem('tvmount.clock','1');on=localStorage.getItem('tvmount.clock')==='1'}catch(e){}
+  document.body.classList.toggle('clock',on);
+}
 function sizeOf(){const w=innerWidth,h=innerHeight;
   if(w>=450&&w<=590&&h>=w&&h/w<1.6)return'closed';
   if(w>=860&&w<=1100&&h>=520&&w/h>1.38&&w/h<1.7)return'side';
@@ -545,8 +551,8 @@ function zoomable(el){
   el.insertAdjacentHTML('beforeend','<button class="fit" data-a="fit">Fit</button>');showZ();
 }
 function drawShot(){
-  const z=sizeOf(),el=$('shot'),b=z==='closed'?[10,10,innerWidth*.185,24]:z==='side'?[10,12,innerWidth*.092,24]:z==='tall'?[(matchMedia('(display-mode:standalone)').matches?0:innerWidth*.123)+6,12,12,24]:null;
-  const pos=b?`top:${b[0]}px;left:${b[1]}px;right:${b[2]}px;bottom:${b[3]}px`:'top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom))';
+  const z=sizeOf(),el=$('shot'),b=z==='closed'?[10,10,innerWidth*.185,24]:z==='side'?[10,12,innerWidth*.092,24]:z==='tall'?[matchMedia('(display-mode:standalone)').matches?'calc(6px + env(safe-area-inset-top))':innerWidth*.123+6+'px',12,12,24]:null;
+  const pos=b?`top:${typeof b[0]==='string'?b[0]:b[0]+'px'};left:${b[1]}px;right:${b[2]}px;bottom:${b[3]}px`:'top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom))';
   const x=R.G.v.hole,n=R.no?undefined:R.now(x),cap=shot==='installer'?(R.no?R.no[0]+'. '+R.no[1]:'Drill top holes '+R.text(x)+(J().start!=='floor'&&n!==undefined?', '+fmt(n)+' above the floor now':'')+(R.low!==undefined?'. Lower holes '+R.show(R.low):'')):'';
   el.innerHTML=`<div class="in" style="${pos}"><div class="cap"><b>${esc(J().name)}</b>${cap?`<span>${cap}</span>`:''}</div><div class="dr" data-a="bare"></div><div class="ct">${btn('view','client','Client',shot==='client')}${btn('view','installer','Installer',shot==='installer')}${btn('closeshot','','Close')}</div></div>`;
   const d=el.querySelector('.dr');d.innerHTML=sketch(d.clientWidth,d.clientHeight,shot);
