@@ -36,7 +36,7 @@ let failed = 0, done = 0;
       const p = await c.newPage();
       await p.goto(`http://127.0.0.1:${server.address().port}${v.app ? '/app' : ''}/${a ? a + '/' : ''}`);
       await p.waitForTimeout(350);
-      const zones = [v.strip, ...(v.app || !v.buttons ? [] : [v.buttons])].map(z => ({ l: z.left * k, r: (z.right || v.width) * k, t: (z.top || 0) * k, b: z.bottom * k }));
+      const zones = [v.app && v.homeStrip || v.strip, ...(v.app || !v.buttons ? [] : [v.buttons])].map(z => ({ l: z.left * k, r: (z.right || v.width) * k, t: (z.top || 0) * k, b: z.bottom * k }));
       const hit = await p.evaluate(zones => [...document.querySelectorAll('button,a,input,select,textarea,[role=button]')].filter(e => {
         const r = e.getBoundingClientRect();
         if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden') return false;

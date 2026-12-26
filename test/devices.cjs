@@ -20,11 +20,13 @@ const duo = {
 // Measured on the owner's screenshots of 2026-12-24, at 100% zoom. Lens also zooms pages to 90%: 518 x 753 closed and
 // 1057 x 721 open sideways in ruler.html, with safe areas t0 r0 b20 l0,
 // its buttons showing, and the camera (but no clock) over the closed page. Home screen apps get t0 r84 b34 l0 open sideways.
-// Open upright: no screenshot yet; others measured a top inset of 82 there. Used by test/strip.cjs.
+// Open upright in Lens: no screenshot yet; others measured a top inset of 82 there. Used by test/strip.cjs.
 const wholeScreen = {
   closed: { width: 466, height: 678, strip: { left: 389, bottom: 205 }, buttons: { left: 399, right: 449, top: 436, bottom: 650 } },
   openSideways: { width: 951, height: 669, strip: { left: 874, right: 932, bottom: 110 }, buttons: { left: 889, right: 940, top: 427, bottom: 641 } },
-  open: { width: 669, height: 951, strip: { left: 0, bottom: 82 } }
+  // homeStrip: the clock and battery as the owner's home screen screenshot of 2026-12-25 shows them. There the page started about 82 below
+  // the screen's top, so nothing of it lies under them; homeHeight is what that leaves (worked out, not measured).
+  open: { width: 669, height: 951, strip: { left: 0, bottom: 82 }, homeStrip: { left: 545, bottom: 72 }, homeHeight: 869 }
 };
 
 // Screen pixels per CSS pixel.

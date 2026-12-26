@@ -145,8 +145,12 @@ body{--strip:0px;--band:0px}
 [data-size=side] #top{padding-right:var(--strip);min-height:12.4vw}
 [data-size=side].slim #top{min-height:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto}
 [data-size=side] #right{padding-right:var(--strip)}
-/* open upright, 669x951: the status row lies along the top, 12.3% of the width tall */
+/* open upright, 669x951: the status row lies along the top, 12.3% of the width tall. A home screen app starts below that row already (the
+   owner's screenshot of 2026-12-25 had the gap twice). Its locations still stop short of the clock, in case iOS ever starts it at the top. */
+[data-size=tall] #top#top .stat{padding:4px 7px}[data-size=tall] #top#top .stat .v{font-size:16.5px;letter-spacing:-.01em}[data-size=tall] #top .stat .k i{display:none}[data-size=tall] #top .stat .k::first-letter{text-transform:uppercase}
+.stat i{font-style:normal}
 [data-size=tall]{--padT:12.3vw;--padL:12px;--padR:12px}
+@media (display-mode:standalone){[data-size=tall]{--padT:0px}[data-size=tall] .tabs{margin-right:118px}}
 [data-size=tall] #left{padding-bottom:calc(40px + var(--kh,0px))}[data-size=tall] #pad{grid-column:1/-1}
 [data-size=tall] .c{font-size:14.5px;padding:0 2px}
 [data-size=side] #skw{height:340px}[data-size=tall] #skw{height:380px}
