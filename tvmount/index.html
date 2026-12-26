@@ -32,26 +32,37 @@ body{-webkit-user-select:none;user-select:none;-webkit-text-size-adjust:100%}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:inherit;touch-action:manipulation;cursor:pointer}
 button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
-#app{height:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
-#top{padding:calc(8px + var(--padT)) var(--padR) 8px var(--padL);display:grid;gap:6px;align-content:start}
-#main{overflow-y:auto;overscroll-behavior:contain;padding:2px var(--padR) 40px var(--padL)}
-#left,#right{display:grid;gap:10px;align-content:start;grid-template-columns:minmax(0,1fr)}
+#app{height:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+#top{position:relative;z-index:2;padding:calc(8px + var(--padT)) var(--padR) 8px var(--padL);display:grid;gap:6px;align-content:start}
+/* The keypad lies over the page, so the page does not change size while it slides. --kh is its height (app.js): room to scroll past it. */
+#main{grid-area:2/1;overflow-y:auto;overscroll-behavior:contain;padding:2px var(--padR) calc(40px + var(--kh,0px)) var(--padL)}
+#left,#right{position:relative;isolation:isolate;display:grid;gap:10px;align-content:start;grid-template-columns:minmax(0,1fr)}
 #left{margin-bottom:10px}
-#pad{background:var(--pad);border-top:1px solid var(--line);padding:6px 10px var(--sab)}
+#pad{grid-area:2/1;align-self:end;position:relative;z-index:2}
+.pad{background:var(--pad);border-top:1px solid var(--line);padding:6px 10px var(--sab)}
 #pad:empty{display:none}
 /* top bar */
 .bar{display:flex;align-items:center;gap:8px;height:48px}.bar h1{font-size:21px;font-weight:700;flex:1;white-space:nowrap}
 .ib{width:48px;height:48px;border-radius:15px;background:var(--card);border:1px solid var(--line);display:grid;place-items:center}
 .ib svg,.ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* No scroll bar: a home screen app draws it 84 px in from the edge, over the boxes. */
+#main,#left,#right,.sh{scrollbar-width:none}:is(#main,#left,#right,.sh)::-webkit-scrollbar{display:none}
 .tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
 .tab{height:46px;min-width:46px;padding:0 15px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-weight:600;white-space:nowrap;flex:none;text-align:center;max-width:220px;overflow:hidden;text-overflow:ellipsis}
 .tab.on{background:var(--bluebg);border-color:var(--onln);color:var(--blue)}
-#drill{border-radius:18px;padding:9px 16px;min-height:106px;width:100%;background:linear-gradient(135deg,var(--g1),var(--g2));display:block}
-#drill .k{color:var(--blue);font-weight:700;font-size:14px}
-#drill .v{font-size:46px;font-weight:700;line-height:1.08;color:var(--blue);letter-spacing:-.01em}
-#drill .r{display:flex;align-items:center;gap:14px}#drill .s{font-size:15px;font-weight:600;color:var(--soft);line-height:1.3}
-#drill .w{margin-top:5px;color:var(--badtx);font-size:14.5px;font-weight:650;line-height:1.3}#drill.warn{box-shadow:inset 0 0 0 1.5px var(--badln)}
-#drill.no{background:var(--badbg);box-shadow:inset 0 0 0 1.5px var(--badln)}#drill.no .k{color:var(--tx);font-size:19px}#drill.no .m{color:var(--badtx);font-size:15px;font-weight:600;margin-top:3px}
+/* the drill height: always in view, so it stays small, and one line while typing (.slim, app.js) */
+#drill{border-radius:16px;padding:6px 14px;width:100%;background:linear-gradient(135deg,var(--g1),var(--g2));display:block}
+#drill .r{display:flex;align-items:center;gap:14px}#drill .a{flex:none}
+#drill .k{color:var(--blue);font-weight:700;font-size:13px;line-height:1.2;white-space:nowrap}
+#drill .v{font-size:32px;font-weight:700;line-height:1.05;color:var(--blue);letter-spacing:-.01em}
+#drill .s{font-size:13.5px;font-weight:600;color:var(--soft);line-height:1.25;min-width:0}
+#drill .w{margin-top:3px;color:var(--badtx);font-size:13.5px;font-weight:650;line-height:1.25}#drill.warn{box-shadow:inset 0 0 0 1.5px var(--badln)}
+#drill.no{background:var(--badbg);box-shadow:inset 0 0 0 1.5px var(--badln)}#drill.no .k{color:var(--tx);font-size:16px}#drill.no .m{color:var(--badtx);font-size:14px;font-weight:600;margin-top:1px;line-height:1.3}
+.slim #drill{padding:4px 14px;min-height:40px}
+.slim #drill .r{gap:10px;height:32px}.slim #drill .a{display:flex;align-items:center;gap:10px}.slim #drill .v{font-size:25px}
+.slim #drill .k{white-space:normal;width:min-content;min-width:58px;font-size:12.5px}
+.slim #drill .s{max-height:32px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
+.slim #drill .w,.slim #drill .m{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:0;font-size:13px}.slim #drill.no .k{font-size:14px;width:auto}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .stat{background:var(--card);border:1px solid var(--edge);border-radius:15px;padding:8px 11px}
 .stat .k{font-size:13px;font-weight:600;color:var(--mut)}.stat .v{font-size:22px;font-weight:600;line-height:1.2}.stat .s{font-size:13px;color:var(--mut)}
@@ -60,7 +71,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .card.shut{padding-bottom:0}
 .hd{display:flex;align-items:center;gap:10px;width:100%;height:56px;font-size:19px;font-weight:700}
 .hd .ic{width:32px;height:32px;border-radius:9px;background:var(--ab);color:var(--ac);display:grid;place-items:center}.hd .ic svg{width:20px;height:20px}
-.hd .t{flex:1}.hd .ch{width:20px;height:20px;fill:none;stroke:var(--mut);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}.shut .ch{transform:rotate(-90deg)}
+.hd .t{flex:1}.hd .ch{width:20px;height:20px;fill:none;stroke:var(--mut);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}.shut .ch{transform:rotate(-90deg)}
 .g{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}.g+.g,.seg+.g,.g+.seg,.seg+.seg,.sz+.g{margin-top:8px}
 .f{background:var(--box);border:1.5px solid var(--fline);border-radius:14px;min-height:60px;padding:7px 12px;scroll-margin:8px;display:block;width:100%}
 .f .k{font-size:13.5px;font-weight:600;color:var(--mut);line-height:1.2}.f .v{font-size:22px;font-weight:600;line-height:1.25;margin-top:1px}
@@ -77,7 +88,8 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .row{padding:12px 0;border-top:1px solid var(--rule)}.row:first-child{border-top:0}.row .k{color:var(--ac);font-size:14px;font-weight:700}.row .v{font-size:20px;font-weight:600;margin-top:1px}.row .s{font-size:14.5px;color:var(--mut);margin-top:2px;line-height:1.4}
 .row.miss .v{font-size:16px;color:var(--badtx)}
 .foot{text-align:center;color:var(--mut);font-size:13.5px;padding:8px}
-#skw{position:relative;height:400px;overflow:hidden;margin:0 -8px}#skw svg,#shot svg{display:block;width:100%;height:100%}
+#skw{touch-action:pan-y;-webkit-touch-callout:none;position:relative;height:400px;overflow:hidden;margin:0 -8px}#skw svg,.shotv svg{display:block;width:100%;height:100%}
+.fit{position:absolute;right:8px;top:0;min-width:56px;height:44px;border-radius:14px;background:var(--bluebg);border:1px solid var(--onln);color:var(--blue);font-weight:700;text-align:center;opacity:0;visibility:hidden;transition:opacity .16s,visibility .16s}.zoomed .fit{opacity:1;visibility:visible}
 .empty{height:100%;display:grid;place-items:center;text-align:center;color:var(--mut);padding:20px}
 /* keypad */
 .ph{display:flex;align-items:center;height:44px;padding:0 6px;gap:12px}.ph .n{flex:1;min-width:0;font-size:15px;font-weight:600;color:var(--mut);line-height:1.2}.ph .n b{display:block;color:var(--badtx);font-size:13.5px;font-weight:600}
@@ -89,19 +101,19 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .kl,.kr{display:grid;gap:5px}.kl{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,1fr)}.kr{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:45px 45px 5px 45px 45px}
 .kr hr{grid-column:1/-1;border:0;border-radius:3px;background:linear-gradient(90deg,var(--teal),var(--purple))}
 .key{cursor:pointer;display:grid;place-items:center;border-radius:13px;background:var(--key);border:1px solid var(--rule);font-size:23px;font-weight:500;text-align:center;min-height:45px}
-.key:active{background:var(--hit)}.key.n{color:var(--teal)}.key.d{color:var(--purple)}
+.key{transition:background-color .22s ease}.key.hit{background:var(--hit);transition:none}.key.go.hit,.key.ar.hit,.key.cl.hit{background:color-mix(in srgb,currentColor 24%,var(--key))}.key.go.hit{background:color-mix(in srgb,var(--go) 78%,var(--gotx))}.key.n{color:var(--teal)}.key.d{color:var(--purple)}
 .ka{display:grid;grid-template-columns:1fr 1.1fr 1fr 1fr 1.6fr;gap:6px;margin-top:6px}.ka .key{font-size:18px;font-weight:600;min-height:46px}
 .key.cl{background:var(--clr);color:var(--red)}.key.ar{background:var(--bluebg);color:var(--blue)}.key.go{background:var(--go);color:var(--gotx)}
 /* sheet + screenshot view */
-#sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:9}#sheet:empty,#shot:empty{display:none}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:9}.scrim:empty,.shotv:empty{display:none}
 .sh{background:var(--sheet);border:1px solid var(--line);border-radius:24px 24px 0 0;width:100%;max-width:560px;max-height:calc(100dvh - 240px);overflow-y:auto;padding:18px 16px var(--sab)}
 .sh h2{font-size:20px}.sh p{color:var(--mut);margin-top:4px;font-size:15px}.sh .op{display:grid;gap:8px;margin-top:14px}
 .o1{min-height:52px;border-radius:14px;background:var(--box);padding:8px 14px;font-weight:600;width:100%}.o1 small{display:block;color:var(--mut);font-size:14.5px;font-weight:500}.o1.x{color:var(--red)}.o1.p{background:var(--go);color:var(--gotx);text-align:center}
 .ln{display:flex;gap:8px}.ln .o1:first-child{flex:1}.ln .del{width:84px;text-align:center;color:var(--red)}
 .sh input,.sh textarea{width:100%;font:inherit;font-size:17px;color:var(--tx);background:var(--box);border:1.5px solid var(--fline);border-radius:14px;padding:13px;min-height:50px;-webkit-user-select:text;user-select:text}
 .sh textarea{height:120px;font-size:16px}
-#shot{position:fixed;inset:0;background:var(--bg);z-index:8}#shot .in{position:absolute;display:flex;flex-direction:column}#shot .cap{padding:4px 4px 6px}#shot .cap b{font-size:20px;display:block}#shot .cap span{font-size:15px;color:var(--soft);font-weight:600}
-#shot .dr{flex:1;min-height:0}#shot .ct{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding-top:8px}#shot.bare .ct{visibility:hidden}
+.shotv{position:fixed;inset:0;background:var(--bg);z-index:8}.shotv .in{position:absolute;display:flex;flex-direction:column}.shotv .cap{padding:4px 4px 6px}.shotv .cap b{font-size:20px;display:block}.shotv .cap span{font-size:15px;color:var(--soft);font-weight:600}
+.shotv .dr{flex:1;min-height:0}.shotv .ct{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding-top:8px}.shotv.bare .ct{visibility:hidden}
 /* The iPhone Duo on its whole screen: from a home screen icon, and in Lens, which zooms pages to 90%, so everything here is a share of the
    width (app.js sizeOf picks data-size). --strip: how far the camera, clock and battery reach in from the right, 205 of 466 down.
    --band: Lens's own round buttons cover the right side lower down, so there the boxes stop short of it too. The keypad does not: the owner
@@ -111,37 +123,42 @@ body{--strip:0px;--band:0px}
 [data-size=side]{--strip:8.9vw;--padT:0px;--padL:12px;--padR:12px}
 [data-size=closed],[data-size=side]{--band:var(--strip)}
 @media (display-mode:standalone){[data-size=closed],[data-size=side]{--band:0px}}
-[data-size=closed] #top{padding-right:var(--strip);min-height:46vw;padding-bottom:4px}
-[data-size=closed] #main{padding-right:max(12px,var(--band))}
-[data-size=closed].typing #top,[data-size=side].typing #top{min-height:0}
-.typing[data-size=closed] .bar,.typing[data-size=closed] .tabs,.typing[data-size=side] .bar,.typing[data-size=side] .tabs,.typing[data-size=side] #top .stats{display:none}
-.typing[data-size=closed] #main{padding-right:var(--strip)}
-.typing[data-size=closed] #drill,.typing[data-size=side] #drill{min-height:92px;padding:5px 16px}
-[data-size=closed].typing #left{display:none}
-/* a phone page with little height, like Safari on the closed Duo: the box being typed needs the room */
-@media (max-height:720px){[data-size=phone].typing :is(.bar,.tabs,#left){display:none}[data-size=phone].typing #drill{min-height:88px;padding:4px 16px}}
-#sheet{padding-right:var(--band)}
+/* The boxes keep clear of the strip all the way down, so nothing changes width when the header makes room for typing. */
+[data-size=closed] #top,[data-size=closed] #main{padding-right:var(--strip)}
+.slim :is(.bar,.tabs,#top .stats){display:none}
+.slim:not([data-size=side]) #left{display:none}
+.slim #top{padding-top:calc(6px + var(--padT));padding-bottom:6px}
+.scrim{padding-right:var(--band)}
 /* two columns */
 [data-size=side] #app,[data-size=tall] #app,[data-size=wide] #app{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 [data-size=side] #main,[data-size=tall] #main,[data-size=wide] #main{display:contents}
 [data-size=side] #top,[data-size=tall] #top,[data-size=wide] #top{grid-column:1/-1}
-[data-size=side] #left,[data-size=tall] #left,[data-size=wide] #left{overflow-y:auto;overscroll-behavior:contain;padding:2px 5px 40px var(--padL);margin:0;grid-row:2/4;grid-column:1}
-[data-size=side] #right,[data-size=tall] #right,[data-size=wide] #right{overflow-y:auto;overscroll-behavior:contain;padding:2px var(--padR) 40px 5px;grid-row:2;grid-column:2}
-[data-size=side] #pad,[data-size=wide] #pad{grid-column:2;grid-row:3;border-left:1px solid var(--line)}
-/* open sideways, 951x669 */
-[data-size=side] #top{padding-right:var(--strip);min-height:20.8vw;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:48px 52px auto;column-gap:12px}
-[data-size=side] #drill{grid-column:2;grid-row:1/3}[data-size=side] #top .stats{grid-column:1/-1}
-[data-size=side].typing #top{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}[data-size=side].typing #drill{grid-column:1;grid-row:1}
-[data-size=side] #right{padding-right:max(12px,var(--band))}
-[data-size=side].typing #right{padding-right:var(--strip)}
+[data-size=side] #left,[data-size=tall] #left,[data-size=wide] #left{overflow-y:auto;overscroll-behavior:contain;padding:2px 5px 40px var(--padL);margin:0;grid-row:2;grid-column:1}
+[data-size=side] #right,[data-size=tall] #right,[data-size=wide] #right{overflow-y:auto;overscroll-behavior:contain;padding:2px var(--padR) calc(40px + var(--kh,0px)) 5px;grid-row:2;grid-column:2}
+[data-size=side] #pad,[data-size=wide] #pad{grid-column:2;border-left:1px solid var(--line)}
+/* the open phone: title and drill height in one row, locations and the TV's heights in the next */
+:is([data-size=side],[data-size=tall]) #top{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto;column-gap:12px;align-items:center}
+:is([data-size=side],[data-size=tall]) #top .stats{grid-column:2;grid-row:2;gap:6px}
+:is([data-size=side],[data-size=tall]) #top .stat{padding:4px 9px;border-radius:13px;min-width:0}:is([data-size=side],[data-size=tall]) #top .stat .s{display:none}
+:is([data-size=side],[data-size=tall]) #top .stat .k{font-size:12.5px;line-height:1.25;white-space:nowrap}:is([data-size=side],[data-size=tall]) #top .stat .v{font-size:18px}
+/* open sideways, 951x669: the strip reaches down 12% of the width */
+[data-size=side] #top{padding-right:var(--strip);min-height:12.4vw}
+[data-size=side].slim #top{min-height:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto}
+[data-size=side] #right{padding-right:var(--strip)}
 /* open upright, 669x951: the status row lies along the top, 12.3% of the width tall */
 [data-size=tall]{--padT:12.3vw;--padL:12px;--padR:12px}
-[data-size=tall] #left{grid-row:2}[data-size=tall] #pad{grid-column:1/-1;grid-row:3}
+[data-size=tall] #left{padding-bottom:calc(40px + var(--kh,0px))}[data-size=tall] #pad{grid-column:1/-1}
 [data-size=tall] .c{font-size:14.5px;padding:0 2px}
 [data-size=side] #skw{height:340px}[data-size=tall] #skw{height:380px}
-@media(max-width:439px){#pad{padding-left:4px;padding-right:4px}.ks{gap:5px;grid-template-columns:minmax(0,2.98fr) minmax(0,5fr)}.kl,.kr{column-gap:3px}}
+@media(max-width:439px){.pad{padding-left:4px;padding-right:4px}.ks{gap:5px;grid-template-columns:minmax(0,2.98fr) minmax(0,5fr)}.kl,.kr{column-gap:3px}}
 @media(max-width:400px){#drill .v{font-size:40px}.ph .v{font-size:28px}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* motion: the rest is in motion.js */
+button{transition:scale .16s cubic-bezier(.23,1,.32,1)}button:active{scale:.98}
+.sh .seg button{transition:scale .16s cubic-bezier(.23,1,.32,1),background-color .18s,border-color .18s,color .18s}
+.tint,.tint *{transition:background-color .28s ease,border-color .28s ease,color .28s ease!important}
+.ghost{pointer-events:none}.pad.ghost{z-index:2}.ghost.clip{position:fixed;z-index:1}
+.ghost.clip>.bar,.ghost.clip>.tabs{display:flex!important}.ghost.clip>.stats{display:grid!important}
+@media(prefers-reduced-motion:reduce){button:active{scale:none}.toast{transition:opacity .16s!important;transform:translate(-50%,0)}}
 .sh .label{font-size:14px;font-weight:600;color:var(--mut);margin:14px 2px 6px}.sh .seg button{min-height:46px;border-radius:14px;background:var(--box);border:1px solid var(--line);font-weight:600;text-align:center}.sh .seg .on{background:var(--bluebg);border-color:var(--blue);color:var(--blue)}
 .ln .ed{width:84px;text-align:center}
 .homelink{display:flex;justify-content:center;margin-top:16px}.homelink a{color:var(--mut);text-decoration:none;font-size:15px;font-weight:600;padding:12px 18px;border-radius:14px;border:1px solid var(--line);background:var(--box)}
@@ -150,12 +167,13 @@ body{--strip:0px;--band:0px}
 </style>
 </head>
 <body>
-<div id="app"><header id="top"></header><main id="main"><section id="left"></section><section id="right"></section></main><div id="pad"></div></div>
-<div id="shot"></div><div id="sheet"></div>
+<div id="app"><header id="top"></header><main id="main"><section id="left"></section><section id="right"></section></main><div id="pad" class="pad"></div></div>
+<div id="shot" class="shotv"></div><div id="sheet" class="scrim"></div>
 <script src="../shared/base.js"></script>
 <script src="geometry.js"></script>
 <script src="store.js"></script>
 <script src="solver.js"></script>
+<script src="motion.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -46,7 +46,7 @@ function box(id,label){
 }
 const boxes=(...ids)=>`<div class="g">${ids.map(x=>Array.isArray(x)?box(x[0],x[1]):box(x)).join('')}</div>`;
 const COL={tv:['--purple','var(--purplebg)'],bracket:['--blue','var(--bluebg)'],place:['--orange','var(--orangebg)'],center:['--pink','var(--pinkbg)'],bar:['--teal','var(--tealbg)'],room:['--mut','var(--box)'],sketch:['--blue','var(--bluebg)'],plate:['--blue','var(--bluebg)'],stud:['--orange','var(--orangebg)'],box:['--purple','var(--purplebg)'],eye:['--teal','var(--tealbg)'],built:['--pink','var(--pinkbg)']};
-function card(id,icon,title,body){const s=D.shut[id],c=COL[id];return`<div class="card${s?' shut':''}" style="--ac:var(${c[0]});--ab:${c[1]}"><button class="hd" data-a="fold" data-v="${id}" aria-expanded="${!s}"><span class="ic">${ico(icon)}</span><span class="t">${title}</span><svg class="ch" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>${s?'':body}</div>`}
+function card(id,icon,title,body){const s=D.shut[id],c=COL[id];return`<div class="card${s?' shut':''}" data-k="${id}" style="--ac:var(${c[0]});--ab:${c[1]}"><button class="hd" data-a="fold" data-v="${id}" aria-expanded="${!s}"><span class="ic">${ico(icon)}</span><span class="t">${title}</span><svg class="ch" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>${s?'':body}</div>`}
 const out=(t,bad)=>`<div class="out${bad?' bad':''}">${t}</div>`,hint=t=>`<p class="h">${t}</p>`;
 const halfIn=ids=>{for(const id of ids){const p=R.one(id);if(p.st==='half')return L[id]+' '+p.why;if(p.st==='ok'&&(POSITIVE.includes(id)&&p.v<=0||NOTNEG.includes(id)&&p.v<0))return L[id]+(POSITIVE.includes(id)?' must be more than 0':' cannot be less than 0')}return''};
 const lackOf=ids=>ids.filter(id=>R.one(id).st==='empty').map(id=>low(L[id]));
@@ -116,14 +116,17 @@ function drillHTML(){
   if(j.start==='floor'){if(R.ff)s+='<br>'+fmt(x)+' above finished floor'}
   else s+='<br>'+(n!==undefined?fmt(n)+' above the floor now':'type '+low(L[j.start])+' for the floor number');
   if(R.low!==undefined)s+='<br>Lower holes '+R.show(R.low);
-  const w=R.warnings;return`<button id="drill"${w.length?' class="warn"':''} data-a="drill" aria-live="polite"><div class="k">Drill top holes</div><div class="r"><span class="v num">${R.show(x)}</span><span class="s">${s}</span></div>${w.length?`<div class="w">${esc(w[0])}${w.length>1?` And ${w.length-1} more, below.`:''}</div>`:''}</button>`;
+  const w=R.warnings;return`<button id="drill"${w.length?' class="warn"':''} data-a="drill" aria-live="polite"><div class="r"><div class="a"><div class="k">Drill top holes</div><div class="v num">${R.show(x)}</div></div><div class="s">${s}</div></div>${w.length?`<div class="w">${esc(w[0])}${w.length>1?` And ${w.length-1} more, below.`:''}</div>`:''}</button>`;
 }
-function statsHTML(){return`<div class="stats">${['top','ctr','bot'].map(id=>{const v=R.G.bad?undefined:R.v[id];return`<div class="stat"><div class="k">${L[id]}</div><div class="v num">${v===undefined?'–':R.show(v)}</div><div class="s">${v===undefined?'not known yet':R.isEst(id)?'estimated size':R.where(v)}</div></div>`}).join('')}</div>`}
+function statsHTML(){return`<div class="stats">${['top','ctr','bot'].map(id=>{const v=R.G.bad?undefined:R.v[id];return`<div class="stat"><div class="k">${L[id]}${v!==undefined&&R.isEst(id)?' (est.)':''}</div><div class="v num">${v===undefined?'–':R.show(v)}</div><div class="s">${v===undefined?'not known yet':R.where(v)}</div></div>`}).join('')}</div>`}
 
-function draw(){
+// still: draw without motion, as after a turn of the phone.
+let job0=null,sel0=null,tapped=null;
+function draw({still=false}={}){
+  const was=look(),anchor=anchorNow();
   R=X.compute(J(),{pro:pro()});const j=J(),v=R.v;
   known={...(R.G.bad?{}:v),...(R.C.bad?{}:R.C.v)};if(R.West&&R.W!==undefined)known.W=R.W;
-  const size=sizeOf();document.body.dataset.size=size;document.body.classList.toggle('typing',!!sel);
+  const size=sizeOf();document.body.dataset.size=size;document.body.classList.toggle('slim',!!sel&&['phone','closed','side'].includes(size));
   const keep=document.activeElement&&document.activeElement.id,stats=statsHTML();
   const tx=document.querySelector('.tabs')?.scrollLeft||0;
   $('top').innerHTML=`<div class="bar"><h1>TV Mount</h1><button class="ib" data-a="shot" aria-label="Screenshot view">${ico('grid')}</button><button class="ib" data-a="menu" aria-label="Menu">${ico('menu')}</button></div>
@@ -145,7 +148,7 @@ function draw(){
     rows+=row('Plate position','--orange',plateOut())+row('Studs','--orange',studOut())+row('Recessed box','--purple',boxOut())+row('Viewing angle','--teal',eyeOut())+row('As-built check','--pink',builtOut());
     if(R.val('up')!==undefined||R.val('down')!==undefined)rows+=row('After it hangs','--blue',[1,[R.val('up')!==undefined?'up '+fmt(R.val('up')):'',R.val('down')!==undefined?'down '+fmt(R.val('down')):''].filter(Boolean).join(' · '),'how far the mount can still move the TV']);
   }else if(usePlate)rows+=row('Lower holes','--blue',lowerOut());
-  $('left').innerHTML=(size==='side'||size==='tall'?'':stats)+card('sketch','grid','Sketch',`<div id="skw"></div>`)+`<div class="card" style="padding:2px 16px">${rows}</div>`;
+  $('left').innerHTML=(size==='side'||size==='tall'?'':stats)+card('sketch','grid','Sketch',`<div id="skw"></div>`)+`<div class="card" data-k="rows" style="padding:2px 16px">${rows}</div>`;
   // right: the boxes
   const hid=PRO.filter(id=>R.one(id).st!=='empty');
   const start=j.start,ffOn=start==='floor'&&(R.ff||0)>0;
@@ -168,24 +171,45 @@ function draw(){
   h+=card('room','ho','Room',boxes(...r,'wl','wr')+hint('Only the screenshot view draws these. They do not change where you drill.')+`<div class="seg" style="margin-top:8px">${btn('shot','','Open screenshot view')}</div>`);
   h+=`<div class="foot">${saved?'Saved on this device':'NOT SAVED. This browser is blocking storage'}${version?' · '+esc(version):''}</div>`;
   $('right').innerHTML=h;
-  padHTML();
+  const pad=padHTML(still);
   if(keep&&$(keep)&&!$('sheet').firstChild)$(keep).focus({preventScroll:true});
   const w=$('skw');if(w&&w.clientWidth){w.innerHTML=sketch(w.clientWidth,w.clientHeight,'main');zoomable(w)}
   if(shot)drawShot();
+  const other=job0&&job0.j!==j,dir=other?Math.sign(D.cur-job0.i):null,tap=tapped&&find(tapped);
+  if(other&&!still)for(const id of['main','left','right'])$(id).scrollTop=0;else hold(anchor);
+  if(sel&&(sel!==sel0||still))reveal();
+  job0={j,i:D.cur};sel0=sel;tapped=null;
+  if(!still)Motion.play(was,{pad,job:dir,tap});
+}
+const look=()=>Motion.look();
+/* The page stays put under the finger: what was tapped, or the box being typed, keeps its place on the screen when things above it
+   come and go. It moves only when it would be hidden. */
+const find=t=>document.querySelector(`#app [data-a="${t.a}"][data-v="${CSS.escape(t.v||'')}"]`);
+const scroller=el=>el.closest(getComputedStyle($('main')).display==='contents'?'#left,#right':'#main');
+function anchorNow(){
+  for(const t of[sel&&{a:'sel',v:sel},sel0&&{a:'sel',v:sel0},tapped]){const el=t&&find(t);if(el&&scroller(el)){const r=el.getBoundingClientRect();if(r.height)return{t,y:r.top}}}
+  return null;
+}
+function hold(a){const el=a&&find(a.t);if(el&&scroller(el))scroller(el).scrollTop+=el.getBoundingClientRect().top-a.y}
+function reveal(){
+  const b=$('f-'+sel);if(!b)return;const s=scroller(b),q=s.getBoundingClientRect(),r=b.getBoundingClientRect(),top=q.top+8,bot=Math.min(q.bottom,$('app').getBoundingClientRect().bottom-$('pad').offsetHeight)-14;
+  if(r.bottom>bot)s.scrollTop+=r.bottom-bot;else if(r.top<top)s.scrollTop-=top-r.top;
 }
 let padFor=null,version='';
 if('caches'in window)caches.keys().then(k=>{version=k.find(x=>x.startsWith('tvmount-'))||'';draw()}).catch(()=>{});
-function padHTML(){
-  if(!sel){$('pad').innerHTML='';padFor=null;return}
+// Says whether the keypad came or went.
+function padHTML(still){
+  if(!sel){const had=!!padFor;if(still)$('pad').innerHTML='';else Motion.padOut($('pad'));padFor=null;$('app').style.setProperty('--kh','0px');return had}
   const e=J().f[sel]||blank(),p=parse(e);
   const v=`${e.s?'−':''}${e.w}${e.n||e.d?`<span class="st"><i class="${e.n?'':'o'}">${e.n||'&nbsp;'}</i><u class="${e.d?'':'o'}">${e.d||'&nbsp;'}</u></span>`:''}${p.st==='ok'?MM.includes(sel)?' mm':'"':p.st==='empty'?'<span style="color:var(--faint)">–</span>':''}`;
   const hd=`<div class="n">${L[sel]}${p.st==='half'?`<b>${p.why}</b>`:''}</div><div class="v num">${v}</div>`;
-  if(padFor){document.querySelector('.ph').innerHTML=hd;return}
+  if(padFor){const h=$('pad').querySelector('.ph');h.innerHTML=hd;if(padFor!==sel&&!still)for(const x of h.children)Motion.enter(x,{opacity:0},160);padFor=sel;$('app').style.setProperty('--kh',$('pad').offsetHeight+'px');return false}
   const k=(a,t,c='',l='')=>`<div role="button" class="key ${c}" data-a="key" data-v="${a}"${l?` aria-label="${l}"`:''}>${t}</div>`;
   $('pad').innerHTML=`<div class="ph" aria-live="polite">${hd}</div><div class="ks"><div class="kl">${[7,8,9,4,5,6,1,2,3].map(n=>k('w'+n,n)).join('')}${k('w.','.','','point')}${k('w0',0)}${k('del','⌫','','Delete')}</div>
   <div class="kr">${[1,2,3,4,5,6,7,8,9,0].map(n=>k('n'+n,n,'n','fraction top '+n)).join('')}<hr>${[1,2,3,4,5,6,7,8,9,0].map(n=>k('d'+n,n,'d','fraction bottom '+n)).join('')}</div></div>
   <div class="ka">${k('neg','±','','Plus or minus')}${k('clear','Clear','cl')}${k('prev','▲','ar','Previous box')}${k('next','▼','ar','Next box')}${k('done','Done','go')}</div>`;
-  padFor=sel;pins=200;document.querySelectorAll('.key').forEach(k=>pinner.observe(k,{attributeFilter:['style']}));
+  padFor=sel;pins=200;document.querySelectorAll('#pad .key').forEach(k=>pinner.observe(k,{attributeFilter:['style']}));
+  $('app').style.setProperty('--kh',$('pad').offsetHeight+'px');if(!still)Motion.padIn($('pad'));return true;
 }
 // Lens moves buttons that lie under its own round buttons to the left, over other keys (a guess from the owner's screenshot of the
 // calculator, 2026-12-24). So the keys are plain boxes, and one that is moved anyway is put back. pins is a limit.
@@ -198,16 +222,15 @@ function sizeOf(){const w=innerWidth,h=innerHeight;
   return w>=760?'wide':'phone'}
 
 /* ============ typing ============ */
-function show(){const b=sel&&$('f-'+sel);if(b)b.scrollIntoView({block:'center'})}
 function select(id){
   if(sel===id)return;if(leave(()=>select(id)))return;
   const b=$('f-'+id);if(!b){for(const c in D.shut)D.shut[c]=c==='room'?D.shut[c]:0;if(PRO.includes(id))D.mode='pro'}
-  sel=id;before=Object.assign(blank(),J().f[id]);fresh={s:1,w:1,n:1,d:1};draw();show();
+  sel=id;before=Object.assign(blank(),J().f[id]);fresh={s:1,w:1,n:1,d:1};draw();
 }
 // Leaving a box that made the numbers disagree asks which number should change.
 function leave(then){
   if(!sel)return false;const id=sel,g=mainFields(J()).includes(id)&&R.G.bad?'main':centerFields(J()).includes(id)&&R.C.bad?'center':'';
-  sel=null;padFor=null;$('pad').innerHTML='';
+  sel=null;
   if(g){draw();fix(g,then);return true}
   return false;
 }
@@ -244,9 +267,10 @@ function setStart(to){
 /* ============ sheets ============ */
 let ops=[];
 function sheet(title,text,o,extra='',foot=''){
-  ops=o;$('sheet').innerHTML=`<div class="sh" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${text?`<p>${esc(text)}</p>`:''}<div class="op">${extra}${o.map((x,i)=>x.d?`<div class="ln"><button class="o1" data-a="op" data-v="${i}">${esc(x.t)}<small>${esc(x.s||'')}</small></button><button class="o1 ed" data-a="opd" data-v="${i}" aria-label="Edit ${esc(x.t)}">Edit</button></div>`:`<button class="o1${x.x?' x':''}${x.p?' p':''}" data-a="op" data-v="${i}">${esc(x.t)}${x.s?`<small>${esc(x.s)}</small>`:''}</button>`).join('')}</div>${foot}</div>`;
+  const p=$('sheet').firstChild,was=p&&{t:p.getAttribute('aria-label'),h:p.offsetHeight};
+  ops=o;$('sheet').innerHTML=`<div class="sh" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${text?`<p>${esc(text)}</p>`:''}<div class="op">${extra}${o.map((x,i)=>x.d?`<div class="ln"><button class="o1" data-a="op" data-v="${i}">${esc(x.t)}<small>${esc(x.s||'')}</small></button><button class="o1 ed" data-a="opd" data-v="${i}" aria-label="Edit ${esc(x.t)}">Edit</button></div>`:`<button class="o1${x.x?' x':''}${x.p?' p':''}" data-a="op" data-v="${i}">${esc(x.t)}${x.s?`<small>${esc(x.s)}</small>`:''}</button>`).join('')}</div>${foot}</div>`;Motion.sheetIn(was);
 }
-const closeSheet=()=>{$('sheet').innerHTML='';ops=[]};
+const closeSheet=()=>{Motion.sheetOut();ops=[]};
 function ask(title,val,then,text='',type='text'){sheet(title,text,[{t:'Save',p:1,f:()=>{const v=ask.v.trim().slice(0,60);if(v)then(v)}},{t:'Cancel',f(){}}],`<input id="nm" type="${type}" value="${esc(val)}" maxlength="60" autocomplete="off" aria-label="Name">`);ask.v=val;const n=$('nm');n.oninput=()=>ask.v=n.value;n.onkeydown=e=>{if(e.key==='Enter')run(0)};n.focus();n.select()}
 function run(i,del){const o=ops[i];closeSheet();if(o)(del?o.d:o.f)()}
 const done=()=>{save();draw()};
@@ -424,8 +448,9 @@ function sketch(w,h,view){
     s+=ln(x,p,X(-W/2)-4,p,G,'stroke-width=".700"')+ln(x,p,x,q,'var(--dim)','stroke-width="1.500"')+tick(x,p)+tick(x,q);
     let m=(p+q)/2;if(L0<len+8)m=j.start==='ceiling'?Math.min(p,q)+len/2+6:Math.max(p,q)-len/2-6;m=Math.max(len/2+2,Math.min(h-len/2-2,m));s+=tx(x,m,t,c,'middle',`transform="rotate(-90 ${x.toFixed(1)} ${m.toFixed(1)})" dy="${(fs*.35).toFixed(1)}"`)});
   // right dimensions
-  const rx=X(xr)+step*.7+4,hm=(P(v.top)+P(v.bot))/2,H=fmt(v.top-v.bot)+(R.est?' est.':'');
-  s+=ln(rx,P(v.top),rx,P(v.bot),'var(--dim)','stroke-width="1.500"')+tick(rx,P(v.top))+tick(rx,P(v.bot))+tx(rx,hm,H,'var(--purple)','middle',`transform="rotate(-90 ${rx.toFixed(1)} ${hm.toFixed(1)})" dy="${(fs*.35).toFixed(1)}"`);
+  const rx=X(xr)+step*.7+4,hm=(P(v.top)+P(v.bot))/2,H=fmt(v.top-v.bot)+(R.est?' est.':''),hx=rx+(tight&&H.length*cw+16>P(v.bot)-P(v.top)?Math.min(fs+4,w-rx-fs*.7):0);   // a label longer than its line goes beside it
+
+  s+=ln(rx,P(v.top),rx,P(v.bot),'var(--dim)','stroke-width="1.500"')+tick(rx,P(v.top))+tick(rx,P(v.bot))+tx(hx,hm,H,'var(--purple)','middle',`transform="rotate(-90 ${hx.toFixed(1)} ${hm.toFixed(1)})" dy="${(fs*.35).toFixed(1)}"`);
   if(tight)rows.forEach((q,i)=>{const len=q[q.length-1][1]+q[q.length-1][0][0].length*cw,x0=(w-len)/2;q.forEach(([a,x])=>{s+=tx(x0+x,h-6-(rows.length-1-i)*(fs+6),a[0],a[2],'start')})});
   let ly=-99;if(!tight)right.sort((a,b)=>b[1]-a[1]).forEach(([t,a,c])=>{const p=P(a),q=Math.max(p,ly+fs+4);ly=q;s+=`<path d="M${(X(W/2)+3).toFixed(1)} ${p.toFixed(1)}H${(rx+7).toFixed(1)}L${(rx+15).toFixed(1)} ${q.toFixed(1)}" fill="none" stroke="${G}" stroke-width=".800"/>`+tx(rx+17,q,t,c,'start',`dy="${(fs*.35).toFixed(1)}"`)});
   // width and center dimensions
@@ -434,17 +459,56 @@ function sketch(w,h,view){
   if(hdim){const b=Yp(lo)+(fl?fs+8:fs+8);if(j.center==='half')s+=hd(-c,0,b,'center '+fmt(c),'var(--pink)')+hd(-c,c,b+fs+9,'total '+fmt(2*c),'var(--pink)');else{const d=Math.abs(R.C.v.m2-R.C.v.m1)/2||0;if(d)s+=hd(-d,d,b,'between marks '+fmt(2*d),'var(--pink)');s+=tx(X(0),b+fs+12,'center '+fmt(c)+' from '+j.from,'var(--pink)')}}
   return`<svg viewBox="0 0 ${w} ${h}" font-size="${fs}" font-weight="600" role="img" aria-label="Wall sketch"><style>text{paint-order:stroke;stroke:var(--${full?'bg':'card'});stroke-width:5px;stroke-linejoin:round}</style>${s}</svg>`;
 }
-// pinch to zoom, drag when zoomed, double-tap to fit
-let Z={k:1,x:0,y:0};
+/* Touching the sketch. One finger scrolls the page, always, unless the sketch is zoomed in and has more to show that way. Two fingers zoom.
+   Two quick taps zoom in on that spot, or back out. "Fit" shows while it is zoomed.
+   Touch events, not pointer events: the browser takes a pointer away as soon as it scrolls, and only a touch can be kept from scrolling. */
+let Z={k:1,x:0,y:0},zoomRun=0;
+const ZMAX=6,zoomedIn=()=>Z.k>1.01;
+function clampZ(w,h){Z.k=Math.max(1,Math.min(ZMAX,Z.k));Z.x=Math.max(0,Math.min(w-w/Z.k,Z.x));Z.y=Math.max(0,Math.min(h-h/Z.k,Z.y))}
+function showZ(){const el=$('skw'),svg=el&&el.querySelector('svg:not(.ghost)');if(!svg)return;const w=el.clientWidth,h=el.clientHeight;clampZ(w,h);svg.setAttribute('viewBox',`${Z.x} ${Z.y} ${w/Z.k} ${h/Z.k}`);el.classList.toggle('zoomed',zoomedIn())}
+// Zooms to k with the spot (x, y) of the screen staying where it is.
+function zoomTo(k,x,y){
+  const el=$('skw');if(!el)return;const a={...Z},wx=Z.x+x/Z.k,wy=Z.y+y/Z.k,b=k<=1?{k:1,x:0,y:0}:{k,x:wx-x/k,y:wy-y/k},run=++zoomRun,t0=performance.now();
+  const w=el.clientWidth,h=el.clientHeight;Z=b;clampZ(w,h);const e={...Z};if(Motion.calm()){showZ();return}
+  // the visible part goes from one frame to the other
+  const step=t=>{if(run!==zoomRun)return;const p=Math.min(1,Math.max(0,(t-t0)/260)),q=1-Math.pow(1-p,3),s=1/a.k+(1/e.k-1/a.k)*q;Z={k:1/s,x:a.x+(e.x-a.x)*q,y:a.y+(e.y-a.y)*q};if(p>=1)Z=e;showZ();if(p<1)requestAnimationFrame(step)};
+  Z=a;requestAnimationFrame(step);
+}
+let lastTap=null;
 function zoomable(el){
-  const svg=el.querySelector('svg');if(!svg)return;const w=el.clientWidth,h=el.clientHeight,pts=new Map();let lastTap=0,g=null;
-  const apply=()=>{Z.k=Math.max(1,Math.min(6,Z.k));Z.x=Math.max(0,Math.min(w-w/Z.k,Z.x));Z.y=Math.max(0,Math.min(h-h/Z.k,Z.y));svg.setAttribute('viewBox',`${Z.x} ${Z.y} ${w/Z.k} ${h/Z.k}`);el.style.touchAction=Z.k>1.01?'none':'pan-y'};
-  const at=e=>{const r=el.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
-  const start=()=>{const a=[...pts.values()];const m=a.length>1?{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2}:a[0];g=m&&{m,d:a.length>1?Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y):0,k:Z.k,wx:Z.x+m.x/Z.k,wy:Z.y+m.y/Z.k}};
-  el.onpointerdown=e=>{pts.set(e.pointerId,at(e));start();if(pts.size===1){const t=Date.now();if(t-lastTap<300){Z={k:1,x:0,y:0};apply()}lastTap=t}};
-  el.onpointermove=e=>{if(!pts.has(e.pointerId)||!g)return;pts.set(e.pointerId,at(e));const a=[...pts.values()];if(a.length<2&&Z.k<=1.01)return;const m=a.length>1?{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2}:a[0];if(a.length>1&&g.d)Z.k=Math.max(1,Math.min(6,g.k*Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)/g.d));Z.x=g.wx-m.x/Z.k;Z.y=g.wy-m.y/Z.k;apply()};
-  el.onpointerup=el.onpointercancel=e=>{pts.delete(e.pointerId);start()};
-  el.ontouchmove=e=>{if(e.touches.length>1)e.preventDefault()};apply();
+  let g=null,queued=false;
+  const later=()=>{if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;showZ()})}};
+  const pts=l=>{const r=el.getBoundingClientRect();return[...l].slice(0,2).map(t=>({x:t.clientX-r.left,y:t.clientY-r.top}))};
+  const mid=a=>a.length>1?{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2}:a[0],gap=a=>a.length>1?Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y):0;
+  const begin=(a,t)=>{const m=mid(a);zoomRun++;g={n:a.length,m,d:gap(a),k:Z.k,wx:Z.x+m.x/Z.k,wy:Z.y+m.y/Z.k,how:a.length>1?'zoom':'',t,moved:a.length>1}};
+  const move=a=>{const m=mid(a);if(g.d)Z.k=Math.max(1,Math.min(ZMAX,g.k*gap(a)/g.d));Z.x=g.wx-m.x/Z.k;Z.y=g.wy-m.y/Z.k;clampZ(el.clientWidth,el.clientHeight);later()};
+  const fits=e=>!e.target.closest('[data-a]');
+  const on=(t,f)=>el.addEventListener(t,f,{passive:false});
+  on('touchstart',e=>{if(!fits(e))return;const how=g&&g.how;if(how==='page')return;begin(pts(e.touches),e.timeStamp);if(e.touches.length>1&&e.cancelable)e.preventDefault()});
+  on('touchmove',e=>{
+    if(!g||g.how==='page')return;const a=pts(e.touches);
+    if(!g.how){
+      const dx=a[0].x-g.m.x,dy=a[0].y-g.m.y;if(Math.hypot(dx,dy)>8)g.moved=true;if(!dx&&!dy)return;
+      const max=el.clientHeight-el.clientHeight/Z.k,up=Math.abs(dy)>=Math.abs(dx);
+      g.how=!zoomedIn()||up&&(dy>0?Z.y<=.5:Z.y>=max-.5)?'page':'pan';if(g.how==='page')return;
+    }
+    if(!e.cancelable){g.how='page';return}
+    e.preventDefault();move(a);
+  });
+  on('touchend',e=>{
+    if(!g)return;const tap=!g.moved&&g.n===1&&e.timeStamp-g.t<300&&!e.touches.length?{...g.m,t:e.timeStamp}:null;
+    if(e.touches.length){if(g.how!=='page'){begin(pts(e.touches),0);g.moved=true;if(zoomedIn())g.how='pan'}}else g=null;
+    if(!tap){lastTap=null;return}
+    if(lastTap&&tap.t-lastTap.t<350&&Math.hypot(tap.x-lastTap.x,tap.y-lastTap.y)<40){lastTap=null;if(e.cancelable)e.preventDefault();zoomTo(zoomedIn()?1:2.5,tap.x,tap.y)}else lastTap=tap;
+  });
+  on('touchcancel',()=>{g=null;lastTap=null});
+  // a mouse: drag when zoomed, double-click, and the trackpad's pinch
+  el.onpointerdown=e=>{if(e.pointerType!=='mouse'||!zoomedIn()||!fits(e))return;begin(pts([e]),0);el.setPointerCapture(e.pointerId)};
+  el.onpointermove=e=>{if(e.pointerType==='mouse'&&g)move(pts([e]))};
+  el.onpointerup=e=>{if(e.pointerType==='mouse')g=null};
+  el.ondblclick=e=>{if(matchMedia('(pointer:fine)').matches&&fits(e)){const[p]=pts([e]);zoomTo(zoomedIn()?1:2.5,p.x,p.y)}};
+  on('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();begin(pts([e]),0);Z.k=Math.max(1,Math.min(ZMAX,Z.k*Math.exp(-e.deltaY/100)));Z.x=g.wx-g.m.x/Z.k;Z.y=g.wy-g.m.y/Z.k;g=null;later()});
+  el.insertAdjacentHTML('beforeend','<button class="fit" data-a="fit">Fit</button>');showZ();
 }
 function drawShot(){
   const z=sizeOf(),el=$('shot'),b=z==='closed'?[10,10,innerWidth*.185,24]:z==='side'?[10,12,innerWidth*.092,24]:z==='tall'?[innerWidth*.123+6,12,12,24]:null;
@@ -456,31 +520,33 @@ function drawShot(){
 
 /* ============ events ============ */
 const A={
-  sel:select,key,job:i=>{if(leave(()=>A.job(i)))return;D.cur=+i;Z={k:1,x:0,y:0};done();$('main').scrollTop=0},
+  sel:select,key,job:i=>{if(leave(()=>A.job(i)))return;D.cur=+i;Z={k:1,x:0,y:0};done()},
   addjob:()=>ask('Name the new location','Room '+(D.jobs.length+1),v=>{D.jobs.push(newJob(v));D.cur=D.jobs.length-1;done()}),
   fold:id=>{D.shut[id]=D.shut[id]?0:1;done()},mode:m=>{if(leave(()=>A.mode(m)))return;D.mode=m;done()},
-  size:s=>{const j=J();if(sel){sel=null;padFor=null}j.est=j.est===+s?0:+s;j.f.H=blank();j.f.W=blank();j.tvName='';done()},
+  size:s=>{const j=J();sel=null;j.est=j.est===+s?0:+s;j.f.H=blank();j.f.W=blank();j.tvName='';done()},
   start:s=>{if(leave(()=>A.start(s)))return;draw();setStart(s)},
   bar:b=>{if(leave(()=>A.bar(b)))return;J().bar=b;J().last='';done();if(R.G.bad)fix('main')},place:b=>{if(leave(()=>A.place(b)))return;J().place=b;J().last='';done();if(R.G.bad)fix('main')},
-  need:n=>{J().need=+n;done()},box:b=>{if(leave(()=>A.box(b)))return;J().box=b;done()},studsFrom:setStuds,theme:t=>{App.setTheme(t);if(shot)drawShot();menuMarks()},prec:p=>{D.prec=+p;done();menuMarks()},dec:d=>{D.dec=d==='1';done();menuMarks()},
+  need:n=>{J().need=+n;done()},box:b=>{if(leave(()=>A.box(b)))return;J().box=b;done()},studsFrom:setStuds,theme:t=>{tint();App.setTheme(t);if(shot)drawShot();menuMarks()},prec:p=>{D.prec=+p;done();menuMarks()},dec:d=>{D.dec=d==='1';done();menuMarks()},
   center:c=>{if(leave(()=>A.center(c)))return;J().center=c;done();if(R.C.bad)fix('center')},from:x=>{J().from=x;done()},
   sp:n=>{J().f.sp=entry(+n);if(sel==='sp')fresh={s:1,w:1,n:1,d:1};done()},
   drill:()=>{if(R.conflict){if(!leave())fix('main');return}select(R.need[0]||'H')},fixcenter:()=>{if(!leave())fix('center')},
   tvs:()=>{if(!leave()){draw();library('tvs')}},mounts:()=>{if(!leave()){draw();library('mounts')}},savetv:()=>{if(!leave()){draw();saveItem('tvs')}},savemount:()=>{if(!leave()){draw();saveItem('mounts')}},
   menu,op:i=>run(+i),opd:i=>run(+i,true),
-  shot:()=>{if(leave(()=>A.shot()))return;shot='client';draw()},view:v=>{shot=v;drawShot()},closeshot:()=>{shot=null;$('shot').innerHTML='';$('shot').className=''},bare:()=>$('shot').classList.toggle('bare')
+  shot:()=>{if(leave(()=>A.shot()))return;shot='client';draw();Motion.shotIn()},view:v=>{shot=v;drawShot();Motion.enter($('shot').querySelector('.dr'),{opacity:.2},180);Motion.enter($('shot').querySelector('.cap'),{opacity:.2},180)},closeshot:()=>{shot=null;Motion.shotOut();$('shot').className='shotv'},fit:()=>zoomTo(1,0,0),bare:()=>$('shot').classList.toggle('bare')
 };
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset.v)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;tapped=b.closest('#app')&&!b.closest('#pad')?{a:b.dataset.a,v:b.dataset.v}:null;A[b.dataset.a](b.dataset.v)});
+// Day and Night fade into each other.
+let tintT;function tint(){const c=document.documentElement.classList;c.add('tint');clearTimeout(tintT);tintT=setTimeout(()=>c.remove('tint'),320)}
 document.addEventListener('keydown',e=>{
   if($('sheet').firstChild||!sel||e.metaKey||e.ctrlKey)return;let k=null;const p=key.part||'w';
   if(/^\d$/.test(e.key))k=p+e.key;else if(e.key==='.')k='w.';else if(e.key===' ')key.part='n';else if(e.key==='/')key.part='d';else if(e.key==='-')k='neg';
   else if(e.key==='Backspace')k='del';else if(e.key==='Enter'||e.key==='Escape')k='done';else if(e.key==='ArrowDown'||e.key==='Tab')k=e.shiftKey?'prev':'next';else if(e.key==='ArrowUp')k='prev';else return;
   e.preventDefault();if(k){if(!/^[nd]\d/.test(k)&&!/^w/.test(k))key.part='w';key(k)}
 });
-let rs;addEventListener('resize',()=>{clearTimeout(rs);rs=setTimeout(()=>{draw();show()},60)});
+let rs;addEventListener('resize',()=>{clearTimeout(rs);rs=setTimeout(()=>draw({still:true}),60)});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 // another tab or window of this app changed the jobs
-addEventListener('storage',e=>{if(e.key===KEY&&e.newValue&&!sel){try{const s=JSON.parse(e.newValue);D=fromBackup(s,s.cur,s.shut);draw()}catch(x){}}});
+addEventListener('storage',e=>{if(e.key===KEY&&e.newValue&&!sel){try{const s=JSON.parse(e.newValue);D=fromBackup(s,s.cur,s.shut);draw({still:true})}catch(x){}}});
 draw();
 if(moved)toast(moved===1?'Your location is here':'Your '+moved+' locations are here');
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});

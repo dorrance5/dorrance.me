@@ -61,6 +61,7 @@ const check = (name, ok, info) => { results.push(!!ok); console.log(`${ok ? 'ok 
         await h.keys(...[...m[2]].map(c => 'w' + c), ...[...(m[3] || '')].map(c => 'n' + c), ...[...(m[4] || '')].map(c => 'd' + c), ...(m[1] ? ['neg'] : []), 'done');
       },
       all: async o => { for (const k in o) await h.type(k, o[k]); },
+      settle: () => p.waitForFunction(() => !document.getAnimations().length && !document.querySelector('.ghost')),
       drill: async () => (await p.innerText('#drill')).replace(/\s+/g, ' '),
       box: async id => (await p.innerText(`#f-${id} .v`)).trim(),
       sheet: async () => (await p.innerText('#sheet')).replace(/\s+/g, ' '),
@@ -159,23 +160,69 @@ const check = (name, ok, info) => { results.push(!!ok); console.log(`${ok ? 'ok 
     },
     async looks() {
       const h = await open({ clip: true }); await h.all({ H: '30', ht: '5', bot: '50', W: '53' });
-      await h.act('menu'); await h.act('theme', 'light'); const day = await h.p.evaluate(() => getComputedStyle(document.body).backgroundColor);
-      await h.act('theme', 'dark'); const night = await h.p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      await h.act('menu'); await h.act('theme', 'light'); await h.p.waitForTimeout(400); const day = await h.p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      await h.act('theme', 'dark'); await h.p.waitForTimeout(400); const night = await h.p.evaluate(() => getComputedStyle(document.body).backgroundColor);
       check('Day and Night', day === 'rgb(244, 244, 245)' && night === 'rgb(19, 20, 22)' && await h.p.evaluate(() => localStorage.getItem('theme')) === 'dark', [day, night]);
       check('a link back to dorrance.me', await h.p.locator('#sheet .homelink a').count() === 1);
       await h.act('prec', '8'); await h.act('dec', '1'); await h.op('Close'); await h.type('bot', '50.1'); check('rounding and decimals', /75\.1"/.test(await h.drill()), await h.drill());
       await h.act('menu'); await h.op('Copy as text'); check('Copy as text', await h.toast('Copied'));
-      const box = await h.p.locator('#skw').boundingBox(), vb = () => h.p.getAttribute('#skw svg', 'viewBox'), first = await vb();
-      const ev = (t, id, x, y) => h.p.evaluate(([t, id, x, y]) => document.getElementById('skw').dispatchEvent(new PointerEvent(t, { pointerId: id, clientX: x, clientY: y, bubbles: true })), [t, id, x, y]);
-      const cx = box.x + 150, cy = box.y + 150; await ev('pointerdown', 1, cx - 20, cy); await ev('pointerdown', 2, cx + 20, cy); await ev('pointermove', 2, cx + 80, cy); await ev('pointerup', 1, cx, cy); await ev('pointerup', 2, cx, cy);
-      const zoomed = await vb(); await ev('pointerdown', 1, cx, cy); await ev('pointerup', 1, cx, cy); await ev('pointerdown', 1, cx, cy); await ev('pointerup', 1, cx, cy);
-      check('pinch zooms the sketch and a double tap fits it again', zoomed !== first && await vb() === first, [first, zoomed]);
       await h.act('shot'); check('the client view leaves the drill height out', !/Drill/.test(await h.p.innerText('#shot'))); await h.act('view', 'installer'); check('the installer view has it', /Drill top holes/.test(await h.p.innerText('#shot'))); await h.act('closeshot');
       await h.c.close();
     },
+// Real touches, sent by the browser itself, so it decides what scrolls. Only Chromium can do this.
+    async touch() {
+      for (const [pose, size] of [['phone', { width: 390, height: 844 }], ['closed', wholeScreen.closed], ['open sideways', wholeScreen.openSideways], ['open', wholeScreen.open], ['Safari closed', duo.closed]]) {
+        const h = await open({ size: { width: size.width, height: size.height } }); await h.all({ H: '30', ht: '5', bot: '50', W: '53' }); await h.act('mode', 'pro'); await h.settle();   // Pro has more results, so there is something to scroll
+        const cdp = await h.c.newCDPSession(h.p).catch(() => null); if (!cdp) { console.log('skip touches: this browser can’t send them'); await h.c.close(); return; }
+        const send = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) }), wait = ms => h.p.waitForTimeout(ms);
+        const drag = async (from, to, n = 8, ms = 16) => { await send('touchStart', ...from); for (let i = 1; i <= n; i++) { await send('touchMove', ...from.map(([x, y], k) => [x + (to[k][0] - x) * i / n, y + (to[k][1] - y) * i / n])); await wait(ms); } await send('touchEnd'); };
+        const at = () => h.p.evaluate(() => { const s = document.querySelector(getComputedStyle(document.querySelector('#main')).display === 'contents' ? '#left' : '#main'), v = document.querySelector('#skw svg').getAttribute('viewBox').split(' ').map(Number); return { y: s.scrollTop, k: document.querySelector('#skw').clientWidth / v[2], vx: v[0], vy: v[1] }; });
+        const put = async () => { await h.p.evaluate(() => { const s = document.querySelector(getComputedStyle(document.querySelector('#main')).display === 'contents' ? '#left' : '#main'); s.scrollTop = 0; s.scrollTop = Math.max(0, document.querySelector('#skw').getBoundingClientRect().top - s.getBoundingClientRect().top - 40); }); await wait(80); const b = await h.p.locator('#skw').boundingBox(); return [b.x + b.width / 2, Math.min(b.y + b.height / 2, size.height - 150)]; };
+        const T = (n, ok, i) => check(`${pose} touch: ${n}`, ok, i);
+        let [x, y] = await put(), a = await at(), b;
+        await drag([[x, y]], [[x, y - 90]]); await wait(400); b = await at(); T('one finger on the sketch scrolls the page', b.y > a.y + 40 && b.k === 1, [a, b]);
+        [x, y] = await put(); await drag([[x, y + 40]], [[x, y - 10]], 2, 8); await drag([[x, y + 40]], [[x, y - 10]], 2, 8); await wait(500); b = await at(); T('two quick flicks scroll and do not zoom', b.k === 1, b);
+        [x, y] = await put(); a = await at(); await drag([[x - 20, y], [x + 20, y]], [[x - 70, y], [x + 70, y]]); await wait(60); b = await at(); T('two fingers zoom and the page stays', b.k > 2.5 && b.y === a.y, [a, b]);
+        a = b; await drag([[x, y]], [[x - 60, y - 50]]); await wait(60); b = await at(); T('one finger moves the zoomed sketch and the page stays', b.vx > a.vx + 5 && b.vy > a.vy + 5 && b.y === a.y, [a, b]);
+        for (let i = 0; i < 9 && (await at()).y === a.y; i++) await drag([[x, y + 60]], [[x, y - 110]]); await wait(300); b = await at(); T('at the end of the zoomed sketch the page scrolls on', b.y > a.y + 20 && b.k > 2.5, [a, b]);
+        [x, y] = await put(); await h.act('fit'); await wait(400); T('Fit shows all of it', (await at()).k === 1 && !await h.p.locator('.fit').isVisible());
+        const tap = async () => { await send('touchStart', [x, y]); await send('touchEnd'); }; await tap(); await wait(90); await tap(); await wait(400); b = await at(); T('two taps zoom in', b.k === 2.5, b);
+        await tap(); await wait(90); await tap(); await wait(400); T('and out', (await at()).k === 1);
+        await send('touchStart', [x - 20, y], [x + 20, y]); await send('touchMove', [x - 60, y], [x + 60, y]); await send('touchEnd', [x - 60, y]); a = await at(); await send('touchMove', [x - 90, y - 20]); await wait(60); b = await at(); await send('touchEnd'); T('lifting one finger does not make it jump', Math.abs(b.k - a.k) < .01 && Math.abs(b.vx - a.vx) < 40, [a, b]);
+        await h.c.close();
+      }
+    },
+    // The keypad slides, the page stays put under it, and nothing is left behind.
+    async motion() {
+      for (const [pose, size] of [...Object.entries(duo), ...Object.entries(wholeScreen).map(([k, v]) => ['whole ' + k, { width: v.width, height: v.height }])]) {
+        const h = await open({ size }); await h.all({ H: '30', ht: '5', bot: '50', W: '53' }); await h.settle();
+        await h.p.evaluate(() => { const r = document.querySelector('#f-bot').getBoundingClientRect(), s = document.querySelector(getComputedStyle(document.querySelector('#main')).display === 'contents' ? '#right' : '#main'), q = s.getBoundingClientRect(); s.scrollTop += r.top - q.top - 60; });
+        // steps the animations by hand, so the frames do not depend on this machine's speed
+        const film = (sel, steps) => h.p.evaluate(([sel, steps]) => { const y = () => document.querySelector('#f-bot').getBoundingClientRect().top, w = () => document.querySelector('#f-bot').offsetWidth, y0 = y(), w0 = w(); document.querySelector(sel).click(); const an = document.getAnimations(); an.forEach(a => a.pause()); const pad = () => (document.querySelector('.pad.ghost') || document.querySelector('#pad')).getBoundingClientRect(), f = steps.map(t => { an.forEach(a => { a.currentTime = Math.min(t, a.effect.getComputedTiming().endTime - .01); }); return { pad: Math.round(pad().top), y: Math.round(y()) }; }); an.forEach(a => a.play()); return { y0: Math.round(y0), f, same: w0 === w(), full: innerHeight, h: Math.round(pad().height) }; }, [sel, steps]);
+        const T = (n, ok, i) => check(`${pose} motion: ${n}`, ok, i), down = a => a.every((v, i) => !i || v <= a[i - 1]);
+        const o = await film('#f-bot', [0, 60, 120, 240, 359]), P = o.f.map(x => x.pad), Y = o.f.map(x => x.y);
+        T('the keypad slides up from the bottom', P[0] >= o.full - 1 && P[1] < P[0] - 20 && down(P) && Math.abs(P[4] - (o.full - o.h)) <= 1, o);
+        T('the box starts where it was, moves one way, and keeps its width', Math.abs(Y[0] - o.y0) <= 1 && (down(Y) || down([...Y].reverse())) && o.same, o);
+        await h.settle(); T('the box shows above the keypad', await h.p.evaluate(() => { const a = document.querySelector('#f-bot').getBoundingClientRect(), p = document.querySelector('#pad').getBoundingClientRect(), d = document.querySelector('#drill').getBoundingClientRect(); return a.bottom <= p.top && a.top >= d.bottom; }));
+        const y1 = await h.p.evaluate(() => document.querySelector('#f-top').getBoundingClientRect().top); await h.p.evaluate(() => document.querySelector('#f-top').click()); await h.settle();
+        const y2 = await h.p.evaluate(() => document.querySelector('#f-top').getBoundingClientRect().top); T('another box in view: the page does not move', Math.abs(y1 - y2) <= 1 || y1 < 70, [y1, y2]);
+        const seen = await h.p.evaluate(() => { const d = document.querySelector('#top').getBoundingClientRect(), p = document.querySelector('#pad').getBoundingClientRect(); return [Math.round(d.height), Math.round(p.top - d.bottom)]; });
+        if (!/open$/.test(pose)) T('the drill height is slim while typing and leaves room for the boxes', seen[0] <= 56 && seen[1] >= 180, seen);
+        const c = await film('#pad [data-v=done]', [0, 60, 120, 259]), Q = c.f.map(x => x.pad); T('and slides away', Q[0] < Q[1] && Q[1] < Q[2] && Q[3] >= c.full - 3, c);
+        // cut short: open, close and open again at once
+        await h.settle(); await h.p.evaluate(() => { const q = s => document.querySelector(s).click(); q('#f-bot'); q('#pad [data-v=done]'); q('#f-H'); q('#pad [data-v=done]'); q('#f-W'); }); await h.settle();
+        T('fast taps end right', await h.p.evaluate(() => document.querySelectorAll('.pad').length === 1 && document.querySelectorAll('#pad .key').length === 37 && Math.round(document.querySelector('#pad').getBoundingClientRect().bottom) === innerHeight));
+        await h.c.close();
+      }
+      const h = await open(); await h.p.emulateMedia({ reducedMotion: 'reduce' }); await h.p.evaluate(() => document.querySelector('#f-H').click());
+      const moves = () => h.p.evaluate(() => document.getAnimations().filter(a => a.effect.getKeyframes().some(k => k.transform && k.transform !== 'none' || k.scale && k.scale !== 'none')).length);
+      let n = await moves(); await h.keys('w3', 'done'); n += await moves(); await h.act('menu'); n += await moves(); await h.op('Close'); n += await moves(); check('Reduce Motion: nothing slides', n === 0, n);
+      await h.act('fold', 'tv'); await h.act('fold', 'tv'); await h.act('mode', 'pro'); await h.act('mode', 'simple'); await h.act('menu'); await h.op('Rename'); await h.op('Cancel'); await h.act('shot'); await h.act('closeshot'); await h.settle();
+      check('nothing is left behind', await h.p.evaluate(() => !document.querySelector('.ghost') && !document.querySelector('#sheet').firstChild && !document.querySelector('#shot').firstChild)); await h.c.close();
+    },
     async sizes() {
       for (const [pose, size] of Object.entries(duo)) {
-        const h = await open({ size }); await h.p.evaluate(() => { document.querySelector('[data-v="pro"]').click(); }); await h.p.tap('#f-H');
+        const h = await open({ size }); await h.p.evaluate(() => { document.querySelector('[data-v="pro"]').click(); }); await h.p.tap('#f-H'); await h.settle();
         const r = await h.p.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth, k: Math.min(...[...document.querySelectorAll('.key')].map(k => Math.min(k.offsetHeight, k.offsetWidth))), f: (() => { const a = document.querySelector('#f-H').getBoundingClientRect(), p = document.querySelector('#pad').getBoundingClientRect(), d = document.querySelector('#drill').getBoundingClientRect(); return a.bottom <= p.top + 1 && a.top >= Math.min(d.bottom, p.top) - 1 || a.right <= p.left; })(), pad: document.querySelector('#pad').getBoundingClientRect().bottom <= innerHeight + 1 }));
         check(`${pose}: fits, keys are big enough, the box being typed shows`, r.wide <= 0 && r.k >= 35 && r.f && r.pad, r); await h.c.close();
       }

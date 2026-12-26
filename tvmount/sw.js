@@ -1,6 +1,6 @@
 /* TV Mount — offline cache. Bump CACHE when files change. */
-const CACHE = 'tvmount-v60';
-const FILES = ['./', './index.html', './app.js', './geometry.js', './store.js', './solver.js', './manifest.json', './icon-180.png', './icon-512.png', '../shared/base.js'];
+const CACHE = 'tvmount-v61';
+const FILES = ['./', './index.html', './app.js', './geometry.js', './store.js', './solver.js', './motion.js', './manifest.json', './icon-180.png', './icon-512.png', '../shared/base.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
