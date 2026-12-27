@@ -98,7 +98,7 @@ This is a static site of small phone apps. Cloudflare Pages (project `dorrance5`
 
 ## Chess
 
-- `chess/` stands alone, with its own design. It uses nothing from `shared/` except the `theme` key. The owner said it doesn't need to fit in (2026-12-27). The home page doesn't link it.
+- `chess/` stands alone, with its own design. It uses nothing from `shared/` except the `theme` key. The owner said it doesn't need to fit in (2026-12-27). The home page has a key for it; its glyph there is the knight from `pieces.js`, copied inline.
 - `rules.js` has the rules, FEN, SAN and PGN. `engine.js` is the computer player, written for this app, and runs in `worker.js`. `openings.js` has the opening names and the computer's first moves. `pieces.js` has the piece drawings. `app.js` is the page. The first three have no page code.
 - `LEVELS` in `engine.js` sets how each level plays. `app.js` has its own list of the level names.
 - The board acts on pointer events. A touch that opens the promotion choice must not also press it (`press` in `askPromo`).
