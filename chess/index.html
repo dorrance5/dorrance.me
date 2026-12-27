@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Chess">
+<meta name="theme-color" content="#E8ECF5">
+<!-- Day or Night before the first paint. The theme key is the one every app on this site uses. -->
+<script>try{var t=localStorage.getItem('theme')||'auto',d=t==='auto'?matchMedia('(prefers-color-scheme: dark)').matches:t!=='light';if(d){document.documentElement.dataset.mode='dark';document.querySelector('meta[name=theme-color]').content='#10172B'}}catch(e){}</script>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<meta name="description" content="Play chess against the computer or a friend, then review the game. Works offline.">
+<title>Chess</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="frame">
+    <section class="player" id="far"></section>
+    <div id="board" role="group" aria-label="Chessboard"></div>
+    <section class="player" id="near"></section>
+    <div id="status"><p id="say" aria-live="polite"></p><div id="acts"></div></div>
+    <div id="graph" hidden></div>
+    <div id="moves" aria-label="Moves"></div>
+    <nav id="bar" aria-label="Game"></nav>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+<script src="rules.js"></script>
+<script src="openings.js"></script>
+<script src="pieces.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

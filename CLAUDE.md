@@ -96,6 +96,17 @@ This is a static site of small phone apps. Cloudflare Pages (project `dorrance5`
 - Screenshots: `NODE_PATH=<folder with playwright> node roadtrip/test/shots.cjs <output folder outside the repository>`. Look at them before pushing.
 - Increase `roadtrip/sw.js` CACHE after changing Road Trip files or shared files it uses.
 
+## Chess
+
+- `chess/` stands alone, with its own design. It uses nothing from `shared/` except the `theme` key. The owner said it doesn't need to fit in (2026-12-27). The home page doesn't link it.
+- `rules.js` has the rules, FEN, SAN and PGN. `engine.js` is the computer player, written for this app, and runs in `worker.js`. `openings.js` has the opening names and the computer's first moves. `pieces.js` has the piece drawings. `app.js` is the page. The first three have no page code.
+- `LEVELS` in `engine.js` sets how each level plays. `app.js` has its own list of the level names.
+- The board acts on pointer events. A touch that opens the promotion choice must not also press it (`press` in `askPromo`).
+- The status strip rules (`--band`, `--top`, `--cut`) are copies in `chess/style.css`.
+- Saved in localStorage: `chess.game`, `chess.games` (the last 60), `chess.rec` and `chess.set`.
+- Unit tests: `node --test chess/test/*.test.js`. Browser checks: `NODE_PATH=<folder with playwright> node chess/test/flows.cjs [folder for screenshots]`. Icons: `node chess/test/icons.cjs`.
+- Increase `CACHE` in `chess/sw.js` after any change in `chess/`. Files are served only from the cache, so a change without it never shows.
+
 ## Accounts and the API Worker
 
 - `worker/` is the API Worker on `dorrance.me/api/*`: the TV Mount library, the dorrance.me accounts (`worker/auth.js`) and the Recipes saves. `docs/accounts.md` tells how the accounts work and how to use them in an app.

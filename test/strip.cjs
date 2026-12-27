@@ -18,7 +18,7 @@ const server = http.createServer((q, r) => {
   if (app && /\.(html|css)$/.test(f)) body = body.toString().replace(/\(display-mode: ?standalone\)/g, '(min-width:0px)');
   r.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' }); r.end(body);
 });
-const APPS = ['', 'calculator', 'converter', 'counter', 'parking', 'triangle', 'tvmount', 'roadtrip', 'recipes'];
+const APPS = ['', 'calculator', 'converter', 'counter', 'parking', 'triangle', 'tvmount', 'roadtrip', 'recipes', 'chess'];
 // Calculator's keys use the whole screen on purpose: the owner can still press the ones that are partly covered (2026-12-24)
 const COVER_OK = ['calculator'];
 const VIEWS = [];
