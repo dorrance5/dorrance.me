@@ -5,11 +5,13 @@
    DELETE /api/tvmount/lib/tv|mount/ID                                  (passcode)
    Writes need the header X-Passcode equal to the PASSCODE secret.
    dorrance.me accounts: /api/auth/*, in auth.js. Recipes saves: /api/recipes/*, in recipes.js. The Recipes meal plan
-   and grocery list: /api/meals, in meals.js. Road Trip's cars: /api/roadtrip, in roadtrip.js. */
+   and grocery list: /api/meals, in meals.js. Road Trip's cars: /api/roadtrip, in roadtrip.js. Online chess: /api/chess, in chess.js. */
 import { auth } from './auth.js';
 import { recipes } from './recipes.js';
 import { meals } from './meals.js';
 import { roadtrip } from './roadtrip.js';
+import { chess } from './chess.js';
+export { ChessGame } from './chess.js';
 
 const KEY = 'tvmount.lib';
 const LIST = { tv: 'tvs', mount: 'mounts' };
@@ -30,6 +32,7 @@ export default {
     if (url.pathname.startsWith('/api/recipes/')) return recipes(req, env, url);
     if (/^\/api\/meals(\/|$)/.test(url.pathname)) return meals(req, env, url);
     if (/^\/api\/roadtrip(\/|$)/.test(url.pathname)) return roadtrip(req, env, url);
+    if (/^\/api\/chess(\/|$)/.test(url.pathname)) return chess(req, env, url);
     const m = url.pathname.match(/^\/api\/tvmount\/lib(?:\/(tv|mount)(?:\/([\w-]+))?)?\/?$/);
     if (!m) return json({ error: 'not found' }, 404);
     const [, kind, id] = m;

@@ -41,5 +41,11 @@ people can share one. Plans are private, so they stay in KV and never go to the 
 reads; a POST of a batch of changes is one read and one write; asking, saying yes and stopping are a few writes. The
 comment at the top of `meals.js` lists the routes and the error codes.
 
+## Online chess
+
+The routes are `dorrance.me/api/chess` and `/api/chess/ID` (a WebSocket). Each game is one Durable Object, class
+`ChessGame` in `chess.js`; `wrangler.toml` makes it on the first deploy. The comment at the top of `chess.js` lists the
+messages. It imports `../chess/rules.js`, so a change to that file also needs a Worker deploy.
+
 Run the checks with `node --test worker/test/*.test.js`. A change to this folder goes live only with
 `npx wrangler deploy`. A push to `main` does not deploy the Worker.

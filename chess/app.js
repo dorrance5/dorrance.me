@@ -10,6 +10,7 @@ const I = {
   plus: ic('<path d="M12 5v14M5 12h14"/>'), undo: ic('<path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6v1"/>'), bulb: ic('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900c.7.600 1 1.300 1 2.100h5c0-.800.300-1.500 1-2.100A6 6 0 0 0 12 3z"/>'),
   prev: ic('<path d="m15 5-7 7 7 7"/>'), next: ic('<path d="m9 5 7 7-7 7"/>'), menu: ic('<path d="M4 7h16M4 12h16M4 17h16"/>'), x: ic('<path d="M6 6l12 12M18 6 6 18"/>'), done: ic('<path d="m5 13 5 5L20 7"/>'),
   skip: ic('<path d="M12 4v10M12 19v.500"/><circle cx="12" cy="12" r="10"/>'), flip: ic('<path d="M7 20V5M3.500 8.500 7 5l3.500 3.500M17 4v15M13.500 15.500 17 19l3.500-3.500"/>'), clock: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>'),
+  share: ic('<path d="M12 15V4M8 7.500 12 4l4 3.500M6 11H5v9h14v-9h-1"/>'), shake: ic('<path d="M5 9h14M5 15h14"/>'),
   gear: ic('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/>'), copy: ic('<rect x="8" y="8" width="12" height="12" rx="2.500"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
   paste: ic('<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1.500"/><path d="M9 13h6M9 17h4"/>'),
   chart: ic('<path d="M4 20V4M4 20h16M8 15l4-5 3 3 5-7"/>'), flag: ic('<path d="M6 21V4h12l-3 4 3 4H6"/>'), home: ic('<path d="m4 11 8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>'), bin: ic('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>')
@@ -19,24 +20,26 @@ const I = {
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('chess.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('chess.' + k, JSON.stringify(v)); } catch {} } };
 const S = { sound: true, dots: true, coords: true, turn: false, board: 'ochre', mode: 'cpu', level: 2, side: 'w', ...store.get('set', {}) };
 const saveSet = () => store.set('set', S);
-const blank = o => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: Date.now(), start: START, moves: [], mode: 'cpu', level: 2, side: 0, over: null, flip: false, counted: false, review: null, names: null, ...o });
+const blank = o => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: Date.now(), start: START, moves: [], mode: 'cpu', level: 2, side: 0, over: null, flip: false, counted: false, review: null, names: null, net: null, ...o });
+const online = () => G.mode === 'net' && !G.net.gone;
 
 let G, live, T;          // the game, its last position, and per move: { san, cap, name, board, turn, check }
 let ply = 0;             // the move that shows (0 = before the first)
-let picked = 0, targets = [], pickedOn = false, hint = null, reviewing = false, progress = null, justFell = false;
+let picked = 0, targets = [], pickedOn = false, hint = null, reviewing = false, progress = null, justFell = false, endsNow = false, finale = null;
 
 const snap = san => {
   const u = live.undoStack.at(-1);
   return { san, cap: u ? u.cap : 0, name: Openings.name(live) || (T.length ? T.at(-1).name : null), board: live.board.slice(), turn: live.turn, check: live.inCheck() ? live.kings[live.turn] : -1 };
 };
 function open(g) {
-  stopEngine(); G = g; T = []; live = new Position(G.start); live.undoStack = []; T.push(snap(null));
+  endFinale(); endsNow = false; stopEngine(); G = g; T = []; live = new Position(G.start); live.undoStack = []; T.push(snap(null));
   G.moves.forEach((u, i) => { const m = live.find(u); if (m === undefined) { G.moves.length = i; return; } const san = live.san(m); live.make(m); T.push(snap(san)); });
   ply = G.moves.length; reviewing = false; clearPick(); hint = null;
   if (!G.over) { const r = live.result(); if (r) G.over = r; }
+  joinNet();
 }
 const save = () => store.set('game', G);
-const myTurn = () => !G.over && !reviewing && ply === G.moves.length && (G.mode === 'two' || live.turn === G.side);
+const myTurn = () => !G.over && !G.net?.gone && !reviewing && ply === G.moves.length && (G.mode === 'two' || live.turn === G.side);
 const flipped = () => S.turn && G.mode === 'two' && !G.over && !reviewing ? !!T[ply].turn !== G.flip : G.flip;
 
 /* The engine: one job at a time */
@@ -58,27 +61,29 @@ async function cpu() {
 }
 
 /* Playing */
-function commit(m, { dragged } = {}) {
+function commit(m, { dragged, remote } = {}) {
   const follow = ply === G.moves.length, san = live.san(m);
   if (G.review) G.review = null;
   live.make(m); G.moves.push(toUci(m)); T.push(snap(san)); hint = null; clearPick();
   const r = live.result(); if (r) finish(r);
   if (follow) ply = G.moves.length;
+  if (G.mode === 'net' && !remote) { G.net.offer = null; link?.send({ t: 'move', n: G.moves.length - 1, m: G.moves.at(-1) }); }
   save(); sound(r ? 'end' : live.inCheck() ? 'check' : T.at(-1).cap ? 'take' : 'move');
   if (dragged) settle(m);
   paint({ hint: { from: mFrom(m), to: mTo(m) } });
   cpu();
 }
 function finish(r) {
-  G.over = r; justFell = r.why === 'checkmate' || r.why === 'resign';
+  G.over = r; justFell = r.why === 'checkmate' || r.why === 'resign'; endsNow = true;
   if (G.mode === 'cpu' && !G.counted) {
     G.counted = true; const rec = store.get('rec', {}), x = rec[G.level] || (rec[G.level] = [0, 0, 0]);
     x[r.winner === null ? 1 : r.winner === G.side ? 0 : 2]++; store.set('rec', rec);
   }
 }
-const canUndo = () => !reviewing && G.moves.length > (G.mode === 'cpu' && new Position(G.start).turn !== G.side ? 1 : 0);
+const canUndo = () => G.mode === 'net' ? online() && !reviewing && !G.over && link?.up && G.net.full && !G.net.offer && G.moves.length > G.side : !reviewing && G.moves.length > (G.mode === 'cpu' && new Position(G.start).turn !== G.side ? 1 : 0);
 function undo() {
   if (!canUndo()) return;
+  if (G.mode === 'net') { link.send({ t: 'offer', kind: 'undo' }); return; }
   stopEngine(); clearTimeout(cpuTimer);
   const pop = () => { const m = live.undoStack.at(-1).m; live.unmake(); G.moves.pop(); T.pop(); return m; };
   let m = pop(); if (G.mode === 'cpu') while (G.moves.length && live.turn !== G.side) m = pop();
@@ -86,23 +91,92 @@ function undo() {
   save(); sound('move'); paint({ hint: { from: mTo(m), to: mFrom(m) } }); cpu();
 }
 function playFromHere() {
+  // An online game stays as it was played: going on from it is a new game on this phone
+  if (G.mode === 'net') return start({ mode: 'two', moves: G.moves.slice(0, ply), flip: G.flip });
   if (G.mode === 'cpu' && G.moves.length > ply + 4) archive({ ...G, id: G.id + '-' + G.moves.length });
   stopEngine(); clearTimeout(cpuTimer);
   while (G.moves.length > ply) { live.unmake(); G.moves.pop(); T.pop(); }
   G.over = null; G.review = null; reviewing = false; hint = null; clearPick(); save(); paint(); cpu();
 }
-function resign() { stopEngine(); clearTimeout(cpuTimer); ply = G.moves.length; finish({ winner: (G.mode === 'cpu' ? G.side : live.turn) ^ 1, why: 'resign' }); clearPick(); save(); sound('end'); paint(); }
+function resign() { if (G.mode === 'net') { if (!link?.send({ t: 'resign' })) toast('Not connected. Try again in a moment.'); return; } stopEngine(); clearTimeout(cpuTimer); ply = G.moves.length; finish({ winner: (G.mode === 'cpu' ? G.side : live.turn) ^ 1, why: 'resign' }); clearPick(); save(); sound('end'); paint(); }
 function archive(g = G) {
-  if (g.moves.length < 2) return;
+  if (g.moves.length < 2 && !(g.net && !g.net.gone && !g.over)) return;
   const l = store.get('games', []).filter(x => x.id !== g.id); l.unshift(g); store.set('games', l.slice(0, 60));
 }
 function start(o) { archive(); clearTimeout(cpuTimer); open(blank(o)); save(); paint(); cpu(); }
 function go(n) { n = Math.max(0, Math.min(G.moves.length, n)); if (n === ply) return; const m = n > ply ? G.moves[n - 1] : G.moves[n], f = square(m.slice(0, 2)), t = square(m.slice(2, 4)), one = Math.abs(n - ply) === 1; const fwd = n > ply; ply = n; hint = null; clearPick(); if (one && fwd) sound(T[n].check >= 0 ? 'check' : T[n].cap ? 'take' : 'move'); paint({ hint: one ? fwd ? { from: f, to: t } : { from: t, to: f } : null }); }
 async function getHint() {
-  if (!myTurn() || job) return;
+  if (!myTurn() || job || G.mode === 'net') return;
   clearPick(); const n = G.moves.length, g = G; const p = ask({ job: 'think', time: 900, moves: G.moves }); paint();
   const r = await p; if (g !== G || G.moves.length !== n) return;
   hint = r.move; paint();
+}
+
+/* Online: the other player is on another phone. The game on the server is the true one; a move shows here at once and is
+   sent, and it comes back in the next state. */
+let link = null;
+function joinNet() {
+  const want = G.mode === 'net' && !G.net.gone && !G.net.old ? G.net.id : null;
+  if (link && link.id === want) return;
+  link?.close(); link = null;
+  if (want) link = Online.connect(want, G.net.key, { message: heard, status: () => { paintStatus(); paintBar(); player($('#far'), flipped() ? 0 : 1); } });
+}
+function heard(m, first) {
+  if (G.mode !== 'net') return;
+  if (m.t === 'gone' || m.t === 'open') { if (!G.over) G.net.gone = true; else G.net.old = true; clearPick(); save(); return paint(); }
+  if (m.t !== 'state') return;
+  const waiting = !G.net.full;
+  if (m.round !== G.net.round) {   // a rematch: the finished game goes to Past games
+    archive(); const net = { ...G.net, round: m.round, offer: null, full: true, here: m.here };
+    hide(); open(blank({ mode: 'net', id: `${net.id}-${net.round}`, side: m.you, flip: m.you === 1, net })); toast(`New game. You play ${SIDE[m.you]}.`);
+  }
+  Object.assign(G.net, { full: m.full, here: m.here, offer: m.offer });
+  const a = G.moves, b = m.moves, same = (n) => { for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false; return true; };
+  if (a.length === b.length + 1 && same(b.length) && live.turn !== G.side && (G.net.seen || 0) < a.length && !m.force && !m.over) {
+    if (first) link.send({ t: 'move', n: b.length, m: a.at(-1) });   // the connection dropped before this move arrived; otherwise it is on its way
+  } else if (b.length === a.length + 1 && same(a.length)) commit(live.find(b.at(-1)), { remote: true });
+  else if (b.length !== a.length || !same(a.length)) {
+    const back = b.length < a.length, last = a.at(-1); live = new Position(G.start); T = [snap(null)]; G.moves = [];
+    for (const u of b) { const mv = live.find(u), san = live.san(mv); live.make(mv); G.moves.push(u); T.push(snap(san)); }
+    G.over = null; G.review = null; reviewing = false; ply = b.length; clearPick(); if (back) sound('move'); paint(back ? { hint: { from: square(last.slice(2, 4)), to: square(last.slice(0, 2)) } } : {});
+  }
+  if (m.over && !G.over) { finish(m.over); ply = G.moves.length; clearPick(); sound('end'); }
+  G.net.seen = b.length;   // what the server has had: one move more here is on its way, unless it was there already and was taken back
+  if (waiting && m.full) { if (sheet?.dataset.invite) hide(); toast('Your opponent joined'); sound('move'); }
+  save(); paint();
+}
+async function newOnline(side) {
+  toast('Making a link');
+  let g; try { g = await Online.create(side); } catch { return toast('Can’t reach the game server. Check your connection and try again.'); }
+  start({ mode: 'net', id: g.id + '-0', side, flip: side === 1, net: { id: g.id, key: g.key, round: 0, full: false, here: false, offer: null } }); toast('', null, true); inviteSheet();
+}
+function inviteSheet() {
+  const u = Online.url(G.net.id);
+  const d = show('Invite a friend', `<p class="empty">Send this link. The first person to join it plays ${SIDE[G.side ^ 1]}.</p><p class="link">${esc(u.replace(/^https?:\/\//, ''))}</p>
+    ${navigator.share ? '<button class="big" data-a="share">Send link</button>' : ''}<button class="big${navigator.share ? ' second' : ''}" data-a="copy">Copy link</button>
+    <p class="note"><span>The game is deleted a day after its last move.</span></p>`, async a => {
+    if (a === 'share') try { await navigator.share({ title: 'Play chess with me', url: u }); } catch {}
+    if (a === 'copy') try { await navigator.clipboard.writeText(u); toast('Link copied'); hide(); } catch { toast('Can’t copy. Press and hold the link.'); }
+  });
+  d.dataset.invite = 1;
+}
+const known = id => G.net?.id === id ? G : store.get('games', []).find(g => g.net?.id === id && !g.over && !g.net.gone);
+function joinSheet(id) {
+  const mine = known(id); if (mine) { if (mine !== G) { archive(); clearTimeout(cpuTimer); open(mine); save(); paint(); } return; }
+  let c = null; const d = show('Join a game', '<p class="empty" role="status">Looking for the game</p><button class="big" data-a="join" disabled>Join</button>', a => { if (a === 'join') { wake(); c.send({ t: 'join' }); } });
+  const say = (t, ok) => { d.querySelector('.empty').textContent = t; d.querySelector('.big').disabled = !ok; };
+  c = Online.connect(id, null, { status: up => { if (!up && sheet === d) say('Can’t reach the game. Trying again', false); }, message: m => {
+    if (sheet !== d) return c?.close();
+    if (m.t === 'gone') say('This game is gone. Games are deleted a day after the last move. Ask for a new link.');
+    if (m.t === 'open') m.free === null ? say('This game already has two players.') : say(`You’re invited to a game. You play ${SIDE[m.free]}.`, true);
+    if (m.t === 'seat') { c.close(); hide(); start({ mode: 'net', id: id + '-0', side: m.side, flip: m.side === 1, net: { id, key: m.key, round: 0, full: true, here: true, offer: null } }); }
+  } });
+  d.addEventListener('close', () => c.close());
+}
+function codeSheet() {
+  show('Join a game', '<input id="code" class="field" autofocus autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" aria-label="Link or code" placeholder="Paste the link you got"><p class="err" role="alert"></p><button class="big" data-a="go">Next</button>', (a, v, d) => {
+    const id = Online.code(d.querySelector('#code').value); if (!id) return d.querySelector('.err').textContent = 'That isn’t a link to a game.'; hide(); joinSheet(id);
+  }).addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'code') { e.preventDefault(); sheet.querySelector('.big').click(); } });
 }
 
 /* The board */
@@ -166,6 +240,7 @@ const squareAt = e => { const r = board.getBoundingClientRect(), x = Math.floor(
 board.addEventListener('pointerdown', e => {
   if (drag || !e.isPrimary || e.button || e.target.closest('.promo,.veil')) return;
   const s = squareAt(e); if (s < 0) return;
+  if (finale) { if (e.target.closest('.band')) return; endFinale(); return paint(); }
   // iOS opens the sound only inside a touch
   wake();
   if (pickedOn && targets.some(m => mTo(m) === s)) { tryMove(s); return; }
@@ -231,10 +306,10 @@ function scoreText(i) {
 }
 
 /* Painting */
-const youAre = c => G.mode === 'cpu' ? c === G.side ? 'You' : `Computer, level ${G.level}` : G.names?.[c] || SIDE[c];
+const youAre = c => G.mode === 'net' ? c === G.side ? 'You' : 'Opponent' : G.mode === 'cpu' ? c === G.side ? 'You' : `Computer, level ${G.level}` : G.names?.[c] || SIDE[c];
 function overText() {
-  const { winner: w, why } = G.over, who = w === null ? '' : G.mode === 'cpu' ? w === G.side ? 'You win' : 'The computer wins' : `${G.names?.[w] || SIDE[w]} ${'wins'}`;
-  return { checkmate: `<b>Checkmate.</b> ${esc(who)}.`, resign: `<b>${esc(who)}.</b> ${G.mode === 'cpu' ? w === G.side ? 'The computer resigned.' : 'You resigned.' : `${SIDE[w ^ 1]} resigned.`}`, stalemate: '<b>Draw.</b> Stalemate: no legal move and no check.', material: '<b>Draw.</b> Neither side has enough pieces to mate.', repetition: '<b>Draw.</b> The same position came up three times.', fifty: '<b>Draw.</b> Fifty moves without a capture or pawn move.', given: w === null ? '<b>Draw.</b>' : `<b>${esc(who)}.</b>` }[why];
+  const { winner: w, why } = G.over, who = w === null ? '' : G.mode === 'net' ? w === G.side ? 'You win' : 'Your opponent wins' : G.mode === 'cpu' ? w === G.side ? 'You win' : 'The computer wins' : `${G.names?.[w] || SIDE[w]} ${'wins'}`;
+  return { checkmate: `<b>Checkmate.</b> ${esc(who)}.`, resign: `<b>${esc(who)}.</b> ${G.mode !== 'two' ? w === G.side ? `${G.mode === 'cpu' ? 'The computer' : 'Your opponent'} resigned.` : 'You resigned.' : `${SIDE[w ^ 1]} resigned.`}`, stalemate: '<b>Draw.</b> Stalemate: no legal move and no check.', material: '<b>Draw.</b> Neither side has enough pieces to mate.', repetition: '<b>Draw.</b> The same position came up three times.', fifty: '<b>Draw.</b> Fifty moves without a capture or pawn move.', agreed: '<b>Draw.</b> You both agreed.', given: w === null ? '<b>Draw.</b>' : `<b>${esc(who)}.</b>` }[why];
 }
 const moveNo = i => { const p = +G.start.split(' ')[5] || 1, b = G.start.split(' ')[1] === 'b' ? 1 : 0; return p + (i - 1 + b >> 1) + (T[i - 1].turn ? '...' : '.'); };
 function player(el, c) {
@@ -244,7 +319,7 @@ function player(el, c) {
   const acc = reviewing && progress === null ? accuracy(c) : null;
   el.className = 'player' + (t.turn === c && !(G.over && ply === G.moves.length) ? ' turn' : '') + (job?.kind === 'play' && live.turn === c ? ' thinking' : '');
   const lost = [1, 2, 3, 4, 5].filter(k => caps[k]).map(k => `${caps[k]} ${NAMES[k]}${caps[k] > 1 ? 's' : ''}`).join(', ');
-  const html = `<span class="dot ${c ? 'b' : ''}"></span><span class="who">${esc(youAre(c))}</span><span class="think"><i></i><i></i><i></i></span>` + (reviewing ? acc === null ? '' : `<span class="acc">Accuracy <b>${acc}%</b></span>` : `<span class="caps"${lost ? ` role="img" aria-label="Took ${lost}"` : ''}>${h}${sum > 0 ? `<b>+${sum}</b>` : ''}</span>`);
+  const html = `<span class="dot ${c ? 'b' : ''}"></span><span class="who">${esc(youAre(c))}</span><span class="think"><i></i><i></i><i></i></span>${online() && c !== G.side && link?.up ? `<span class="tag${G.net.here ? ' here' : ''}">${G.net.here ? 'here' : G.net.full ? 'away' : 'not joined'}</span>` : ''}` + (reviewing ? acc === null ? '' : `<span class="acc">Accuracy <b>${acc}%</b></span>` : `<span class="caps"${lost ? ` role="img" aria-label="Took ${lost}"` : ''}>${h}${sum > 0 ? `<b>+${sum}</b>` : ''}</span>`);
   if (el._h !== html) { el._h = html; el.innerHTML = html; }
 }
 function paintBoard(h) {
@@ -276,13 +351,26 @@ function paintStatus() {
         : `<b class="good">${G.moves[ply - 1] === best ? 'Best move.' : 'Good move.'}</b><br>${moveNo(ply)} ${T[ply].san}${scoreText(ply)}`;
       if (!end || !G.over) acts = '<button class="pill" data-do="here">Play from here</button>';
     }
+  } else if (G.over && end && online() && !G.net.old) {
+    const o = G.net.offer?.kind === 'rematch' ? G.net.offer : null; say = o && !o.mine ? '<b>Rematch?</b> Your opponent wants to play again.' : overText();
+    acts = '<button class="pill" data-do="review">Review</button>' + (o?.mine ? '<button class="pill" disabled>Asked</button>' : `<button class="pill go" data-do="${o ? 'yes' : 'rematch'}"${link?.up ? '' : ' disabled'}>${o ? 'Play' : 'Rematch'}</button>`);
   } else if (G.over && end) { say = overText(); acts = (n ? '<button class="pill" data-do="review">Review</button>' : '') + '<button class="pill go" data-do="new">New game</button>'; }
-  else if (!end) { say = `${ply ? `Move ${moveNo(ply)} ${T[ply].san}` : 'Start of the game'}`; acts = '<button class="pill" data-do="here">Play from here</button><button class="pill go" data-do="last">Latest</button>'; }
-  else {
-    const t = T[n], turn = job?.kind === 'think' ? 'Looking for a good move' : G.mode === 'cpu' ? t.turn === G.side ? 'Your move' : 'The computer is thinking' : `${G.names?.[t.turn] || SIDE[t.turn]} to move`;
-    say = hint ? `Try <b>${sanOf(n, hint)}</b>` : `${t.check >= 0 ? '<b class="bad">Check.</b> ' : ''}${esc(turn)}${t.name ? `<br>${t.name}` : ''}`;
+  else if (!end) { say = `${ply ? `Move ${moveNo(ply)} ${T[ply].san}` : 'Start of the game'}`; acts = (online() && !G.over ? '' : '<button class="pill" data-do="here">Play from here</button>') + '<button class="pill go" data-do="last">Latest</button>'; }
+  else if (G.mode === 'net' && G.net.gone) { say = '<b>This game has ended.</b> A day went by without a move.'; acts = n ? '<button class="pill" data-do="here">Play from here</button>' : ''; }
+  else if (online() && link?.up && G.net.offer) {
+    const o = G.net.offer; say = o.mine ? o.kind === 'draw' ? 'You offered a draw.' : 'You asked to take back your move.' : o.kind === 'draw' ? '<b>Draw?</b> Your opponent offers one.' : '<b>Undo?</b> Your opponent wants to take back a move.';
+    acts = o.mine ? '<button class="pill" data-do="no">Cancel</button>' : '<button class="pill" data-do="no">No</button><button class="pill go" data-do="yes">Yes</button>';
   }
+  else {
+    const t = T[n], turn = job?.kind === 'think' ? 'Looking for a good move' : G.mode === 'cpu' ? t.turn === G.side ? 'Your move' : 'The computer is thinking' : G.mode === 'net' ? !link?.up ? 'Connecting' : t.turn === G.side ? 'Your move' : G.net.full ? 'Waiting for your opponent' : 'Waiting for someone to join' : `${G.names?.[t.turn] || SIDE[t.turn]} to move`;
+    say = hint ? `Try <b>${sanOf(n, hint)}</b>` : `${t.check >= 0 ? '<b class="bad">Check.</b> ' : ''}${esc(turn)}${t.name ? `<br>${t.name}` : ''}`;
+    if (online() && !G.net.full) acts = '<button class="pill go" data-do="invite">Invite</button>';
+  }
+  document.title = online() && myTurn() ? 'Your move · Chess' : 'Chess';
   if ($('#say')._h !== say) { $('#say')._h = say; $('#say').innerHTML = say; }
+  const here = finale?.el.classList.contains('open') ? finale.el.querySelector('.fin-acts') : null;   // the banner has the buttons while it is open
+  if (here && here._h !== acts) { here._h = acts; here.innerHTML = acts; }
+  if (finale) acts = '';
   if ($('#acts')._h !== acts) { $('#acts')._h = acts; $('#acts').innerHTML = acts; }
 }
 function paintMoves() {
@@ -308,12 +396,38 @@ function paintBar() {
   const bar = $('#bar'), b = (a, i, l) => `<button data-do="${a}">${i}<span>${l}</span></button>`;
   if (barMode !== reviewing) { barMode = reviewing; bar.innerHTML = reviewing ? b('done', I.done, 'Done') + b('mistake', I.skip, 'Mistakes') + b('prev', I.prev, 'Back') + b('next', I.next, 'Next') : b('new', I.plus, 'New') + b('undo', I.undo, 'Undo') + b('hint', I.bulb, 'Hint') + b('prev', I.prev, 'Back') + b('next', I.next, 'Next') + b('menu', I.menu, 'Menu'); }
   const off = (a, v) => { const e = bar.querySelector(`[data-do=${a}]`); if (e) e.disabled = v; };
-  off('prev', !ply); off('next', ply >= G.moves.length); off('undo', !canUndo()); off('hint', !myTurn() || !!job); off('mistake', progress !== null || !nextMistake(0));
+  off('prev', !ply); off('next', ply >= G.moves.length); off('undo', !canUndo()); off('hint', !myTurn() || !!job || G.mode === 'net'); off('mistake', progress !== null || !nextMistake(0));
 }
 function paintReview() { paintGraph(); paintStatus(); }
 function paint(o = {}) {
+  if (finale && (!G.over || reviewing || ply !== G.moves.length)) endFinale();
   document.body.classList.toggle('review', reviewing); board.className = (S.coords ? '' : 'nocoord ') + (S.dots ? '' : 'nodots');
   const f = flipped() ? 1 : 0; paintBoard(o.hint); player($('#near'), f); player($('#far'), f ^ 1); paintStatus(); paintMoves(); paintGraph(); paintBar();
+  if (endsNow) { endsNow = false; if (G.over && ply === G.moves.length && G.over.why !== 'given') { playFinale(); paintStatus(); } }
+}
+
+/* The end of a game: lines show who gives mate, the king falls, then a banner opens over the half of the board without the king */
+const matedBy = () => { live.makeNull(); const k = live.kings[live.turn ^ 1], l = live.pseudo(true).filter(m => mTo(m) === k).map(mFrom); live.unmakeNull(); return [...new Set(l)]; };
+function endFinale() { if (!finale) return; clearTimeout(finale.t); finale.el.remove(); finale = null; document.querySelector('.confetti')?.remove(); board.classList.remove('hit'); }
+function playFinale() {
+  endFinale();
+  const { winner: w, why } = G.over, mine = G.mode === 'two' ? null : w === G.side, win = w !== null && mine !== false, n = Math.ceil(G.moves.length / 2), mate = why === 'checkmate', el = document.createElement('div');
+  const rec = G.mode === 'cpu' && store.get('rec', {})[G.level], first = win && rec && rec[0] === 1 && G.counted;
+  const title = mate ? 'Checkmate' : w === null ? 'Draw' : mine === null ? `${SIDE[w]} wins` : win ? 'You win' : 'Game over', moves = `${n} move${n === 1 ? '' : 's'}`;
+  const sub = w === null ? overText().replace(/<b>.*?<\/b> /, '') : why === 'resign' ? overText().replace(/<b>.*?<\/b> /, '') : mine === null ? `${esc(youAre(w))} wins in ${moves}` : G.mode === 'cpu' ? win ? `You beat level ${G.level} in ${moves}` : `Level ${G.level} wins in ${moves}` : win ? `You win in ${moves}` : `Your opponent wins in ${moves}`;
+  const lost = w === null ? live.kings[0] : live.kings[w ^ 1], low = xy(lost)[1] < 4;
+  el.className = `finale ${low ? 'low' : 'high'}${win ? ' won' : ''}`;
+  el.innerHTML = `<svg class="beams" viewBox="0 0 8 8" aria-hidden="true">${mate ? matedBy().map(s => { const [a, b] = xy(s), [c, d] = xy(lost); return `<path pathLength="1" d="M${a + .5} ${b + .5}L${c + .5} ${d + .5}"/>`; }).join('') : ''}</svg>
+    <div class="band"><div class="kings">${w === null ? Pieces.svg(6) + Pieces.svg(14) : Pieces.svg(w << 3 | 6)}</div><div class="words"><strong>${title}</strong><span>${sub}</span>${first ? `<em>First win at this level</em>` : ''}</div><div class="fin-acts"></div></div>`;
+  const wait = mate ? 1050 : 450; finale = { el, t: setTimeout(() => { el.classList.add('open'); sound(w === null ? 'end' : win ? 'win' : 'lose'); if (win) confetti(); paintStatus(); }, wait) };
+  board.append(el); if (mate) { void board.offsetWidth; board.classList.add('hit'); }
+}
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = document.createElement('div'), css = getComputedStyle(document.documentElement), col = ['--sq1', '--sq2', '--last2', '--pick2', '--paper'].map(k => css.getPropertyValue(k)), R = Math.random;
+  c.className = 'confetti'; c.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 54; i++) { const s = 7 + R() * 9, d = document.createElement('i'); d.style.cssText = `left:${R() * 100}%;width:${s}px;height:${s}px;background:${col[i % 5]};--x:${(R() - .5) * 160}px;--r:${(R() - .5) * 1400}deg;animation-duration:${1.7 + R() * 1.5}s;animation-delay:${R() * .5}s`; c.append(d); }
+  $('#app').append(c); setTimeout(() => c.remove(), 4200);
 }
 
 /* Sound: short wooden knocks, made here, so there is no file to load */
@@ -325,8 +439,9 @@ function knock(at, hz, vol, len = .07) {
   o.type = 'triangle'; o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(hz * .55, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
   f.type = 'bandpass'; f.frequency.value = hz * 6; n.buffer = buf; ng.gain.value = vol * .9; o.connect(g).connect(AC.destination); n.connect(f).connect(ng).connect(AC.destination); o.start(t); o.stop(t + len + .02); n.start(t);
 }
-function sound(k) { if (!S.sound || !AC || AC.state !== 'running') return; if (k === 'take') { knock(0, 300, .5); knock(.045, 210, .5); } else if (k === 'check') { knock(0, 260, .45); knock(.09, 390, .3, .12); } else if (k === 'end') { knock(0, 260, .5); knock(.14, 200, .5, .1); knock(.3, 130, .6, .25); } else knock(0, 250, .5); }
-let toastT; function toast(t, tap) { const e = $('#toast'); clearTimeout(toastT); e.textContent = t; e.className = 'on' + (tap ? ' tap' : ''); e.onclick = tap || null; if (!tap) toastT = setTimeout(() => e.className = '', 2600); }
+function tone(at, hz, len) { const t = AC.currentTime + at, o = AC.createOscillator(), g = AC.createGain(); o.type = 'triangle'; o.frequency.value = hz; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.22, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + len + .02); }
+function sound(k) { if (!S.sound || !AC || AC.state !== 'running') return; if (k === 'take') { knock(0, 300, .5); knock(.045, 210, .5); } else if (k === 'check') { knock(0, 260, .45); knock(.09, 390, .3, .12); } else if (k === 'win') [523, 659, 784, 1047].forEach((f, i) => tone(i * .11, f, i === 3 ? .7 : .28)); else if (k === 'lose') [330, 262, 196].forEach((f, i) => tone(i * .17, f, i === 2 ? .7 : .3)); else if (k === 'end') { knock(0, 260, .5); knock(.14, 200, .5, .1); knock(.3, 130, .6, .25); } else knock(0, 250, .5); }
+let toastT; function toast(t, tap, off) { const e = $('#toast'); clearTimeout(toastT); if (off) { e.className = ''; return; } e.textContent = t; e.className = 'on' + (tap ? ' tap' : ''); e.onclick = tap || null; if (!tap) toastT = setTimeout(() => e.className = '', 2600); }
 
 /* Sheets */
 let sheet = null;
@@ -342,31 +457,33 @@ const seg = (a, now, l) => `<div class="seg">${l.map(([v, t, label]) => `<button
 const press = (d, a, v) => d.querySelectorAll(`[data-a=${a}]`).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(v)));
 function newSheet() {
   const note = () => { const r = store.get('rec', {})[S.level]; return `<b>${LEVELS[S.level - 1]}.</b> <span>${r ? `${r[0]} won, ${r[1]} drawn, ${r[2]} lost` : 'Not played yet'}</span>`; };
-  const d = show('New game', `${seg('mode', S.mode, [['cpu', 'Computer'], ['two', 'Two players']])}
-    <div id="cpuOpts"><h3>Level</h3>${seg('level', S.level, LEVELS.map((n, i) => [i + 1, i + 1, `Level ${i + 1}, ${n}`]))}<p class="note" id="lvNote">${note()}</p>
-    <h3>You play</h3>${seg('side', S.side, [['w', Pieces.svg(6) + 'White'], ['r', 'Random'], ['b', Pieces.svg(14) + 'Black']])}</div>
+  const d = show('New game', `${seg('mode', S.mode, [['cpu', 'Computer'], ['two', 'Same phone'], ['net', 'Online']])}
+    <div id="lvOpts"><h3>Level</h3>${seg('level', S.level, LEVELS.map((n, i) => [i + 1, i + 1, `Level ${i + 1}, ${n}`]))}<p class="note" id="lvNote">${note()}</p></div>
+    <div id="sideOpts"><h3>You play</h3>${seg('side', S.side, [['w', Pieces.svg(6) + 'White'], ['r', 'Random'], ['b', Pieces.svg(14) + 'Black']])}</div>
     <p class="note" id="twoNote">Pass the phone, or lay it between you. Settings can turn the board after each move.</p>
-    <button class="big" data-a="start">Start</button>`, (a, v, d) => {
-    if (a === 'start') { hide(); wake(); const side = S.mode === 'two' ? 0 : S.side === 'r' ? Math.random() * 2 | 0 : S.side === 'b' ? 1 : 0; return start({ mode: S.mode, level: S.level, side, flip: side === 1 }); }
+    <p class="note" id="netNote">You get a link to send to your friend. Each of you plays on your own phone.</p>
+    <button class="big" data-a="start">Start</button><button class="big second" data-a="join" id="joinBtn">Join with a link</button>`, (a, v, d) => {
+    if (a === 'join') return codeSheet();
+    if (a === 'start') { hide(); wake(); const side = S.mode === 'two' ? 0 : S.side === 'r' ? Math.random() * 2 | 0 : S.side === 'b' ? 1 : 0; if (S.mode === 'net') return newOnline(side); return start({ mode: S.mode, level: S.level, side, flip: side === 1 }); }
     S[a] = a === 'level' ? +v : v; saveSet(); press(d, a, v); sync(d);
   });
-  const sync = d => { d.querySelector('#cpuOpts').hidden = S.mode !== 'cpu'; d.querySelector('#twoNote').hidden = S.mode === 'cpu'; d.querySelector('#lvNote').innerHTML = note(); };
+  const sync = d => { d.querySelector('#lvOpts').hidden = S.mode !== 'cpu'; d.querySelector('#sideOpts').hidden = S.mode === 'two'; d.querySelector('#twoNote').hidden = S.mode !== 'two'; d.querySelector('#netNote').hidden = d.querySelector('#joinBtn').hidden = S.mode !== 'net'; d.querySelector('[data-a=start]').textContent = S.mode === 'net' ? 'Make a link' : 'Start'; d.querySelector('#lvNote').innerHTML = note(); };
   sync(d);
 }
 function menuSheet() {
   const n = G.moves.length, row = (a, i, t, sub = '', off) => `<button class="row" data-a="${a}"${off ? ' disabled' : ''}>${i}<span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
   const canReview = n && (G.over || G.mode === 'two');
-  show('Chess', `<div class="list">${row('review', I.chart, 'Review this game', canReview ? '' : n ? 'When the game is over' : '', !canReview)}${row('flip', I.flip, 'Turn the board')}${G.over ? '' : row('resign', I.flag, 'Resign', '', !n)}</div>
+  show('Chess', `<div class="list">${row('review', I.chart, 'Review this game', canReview ? '' : n ? 'When the game is over' : '', !canReview)}${row('flip', I.flip, 'Turn the board')}${online() && !G.over ? G.net.full ? row('draw', I.shake, 'Offer a draw', '', !link?.up || !!G.net.offer) : row('invite', I.share, 'Send the link again') : ''}${G.over || G.net?.gone ? '' : row('resign', I.flag, 'Resign', '', !n)}</div>
     <div class="list">${row('past', I.clock, 'Past games')}${row('copy', I.copy, 'Copy game', 'As PGN, for other chess apps', !n)}${row('paste', I.paste, 'Open a game', 'Paste a PGN or a FEN position')}</div>
     <div class="list">${row('set', I.gear, 'Settings')}<a class="row" href="/">${I.home}<span class="t">dorrance.me</span></a></div>`, a => {
-    if (a === 'past') return pastSheet(); if (a === 'paste') return pasteSheet(); if (a === 'set') return setSheet();
-    if (a === 'resign') return show('Resign this game?', `<p class="empty">${G.mode === 'cpu' ? 'It counts as a loss.' : `${SIDE[live.turn ^ 1]} wins.`}</p><button class="big" data-a="yes">Resign</button>`, () => { hide(); resign(); });
-    hide(); if (a === 'flip') { G.flip = !G.flip; save(); paint(); } if (a === 'review') review(); if (a === 'copy') copyGame();
+    if (a === 'past') return pastSheet(); if (a === 'paste') return pasteSheet(); if (a === 'set') return setSheet(); if (a === 'invite') return inviteSheet();
+    if (a === 'resign') return show('Resign this game?', `<p class="empty">${G.mode === 'cpu' ? 'It counts as a loss.' : G.mode === 'net' ? 'Your opponent wins.' : `${SIDE[live.turn ^ 1]} wins.`}</p><button class="big" data-a="yes">Resign</button>`, () => { hide(); resign(); });
+    hide(); if (a === 'flip') { G.flip = !G.flip; save(); paint(); } if (a === 'review') review(); if (a === 'copy') copyGame(); if (a === 'draw') link?.send({ t: 'offer', kind: 'draw' });
   });
 }
 const resultOf = g => g.over ? g.over.winner === null ? '1/2-1/2' : g.over.winner ? '0-1' : '1-0' : '*';
 async function copyGame() {
-  const who = c => G.mode === 'cpu' ? c === G.side ? 'You' : `Computer level ${G.level}` : G.names?.[c] || SIDE[c], d = new Date(G.date), p = n => String(n).padStart(2, '0');
+  const who = c => G.mode === 'net' ? youAre(c) : G.mode === 'cpu' ? c === G.side ? 'You' : `Computer level ${G.level}` : G.names?.[c] || SIDE[c], d = new Date(G.date), p = n => String(n).padStart(2, '0');
   const text = Chess.toPgn({ ...G, result: resultOf(G), tags: { Event: 'Game on dorrance.me', Date: `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())}`, White: who(0), Black: who(1) } });
   try { await navigator.clipboard.writeText(text); toast('Game copied'); } catch { show('Copy game', `<textarea readonly>${esc(text)}</textarea>`); sheet.querySelector('textarea').select(); }
 }
@@ -383,11 +500,11 @@ function pasteSheet() {
   });
 }
 function pastSheet() {
-  const l = store.get('games', []).filter(g => g.id !== G.id), say = g => !g.over ? 'Not finished' : g.over.winner === null ? 'Draw' : g.mode === 'cpu' ? g.over.winner === g.side ? 'You won' : 'You lost' : `${g.names?.[g.over.winner] || SIDE[g.over.winner]} won`;
-  show('Past games', l.length ? `<div class="list">${l.map(g => `<div class="row" style="padding:0"><button class="row" style="border:0" data-a="open" data-v="${esc(g.id)}"><span class="t">${esc(say(g))}<small>${esc(g.mode === 'cpu' ? `Level ${g.level}` : g.names ? `${g.names[0] || 'White'} and ${g.names[1] || 'Black'}` : 'Two players')}, ${Math.ceil(g.moves.length / 2)} move${g.moves.length > 2 ? 's' : ''}, ${new Date(g.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></span></button><button class="x" style="margin:0 4px" data-a="del" data-v="${esc(g.id)}" aria-label="Delete">${I.bin.replace('<svg', '<svg fill="none" stroke-linejoin="round"')}</button></div>`).join('')}</div>` : '<p class="empty">Games you finish or leave are kept here, up to 60.</p>', (a, v) => {
+  const l = store.get('games', []).filter(g => g.id !== G.id), say = g => !g.over ? 'Not finished' : g.over.winner === null ? 'Draw' : g.mode !== 'two' ? g.over.winner === g.side ? 'You won' : 'You lost' : `${g.names?.[g.over.winner] || SIDE[g.over.winner]} won`;
+  show('Past games', l.length ? `<div class="list">${l.map(g => `<div class="row" style="padding:0"><button class="row" style="border:0" data-a="open" data-v="${esc(g.id)}"><span class="t">${esc(say(g))}<small>${esc(g.mode === 'net' ? 'Online' : g.mode === 'cpu' ? `Level ${g.level}` : g.names ? `${g.names[0] || 'White'} and ${g.names[1] || 'Black'}` : 'Two players')}, ${Math.ceil(g.moves.length / 2)} move${Math.ceil(g.moves.length / 2) === 1 ? '' : 's'}, ${new Date(g.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></span></button><button class="x" style="margin:0 4px" data-a="del" data-v="${esc(g.id)}" aria-label="Delete">${I.bin.replace('<svg', '<svg fill="none" stroke-linejoin="round"')}</button></div>`).join('')}</div>` : '<p class="empty">Games you finish or leave are kept here, up to 60.</p>', (a, v) => {
     const all = store.get('games', []);
     if (a === 'del') { store.set('games', all.filter(g => g.id !== v)); return pastSheet(); }
-    const g = all.find(g => g.id === v); hide(); archive(); clearTimeout(cpuTimer); open(g); save(); paint(); cpu();
+    const g = all.find(g => g.id === v); if (g.net && g.over) g.net.old = true; hide(); archive(); clearTimeout(cpuTimer); open(g); save(); paint(); cpu();
   });
 }
 function theme(t) { try { t === undefined ? 0 : localStorage.setItem('theme', t); t = localStorage.getItem('theme') || 'auto'; } catch { t = t || 'auto'; } const dark = t === 'auto' ? matchMedia('(prefers-color-scheme: dark)').matches : t !== 'light'; if (dark) document.documentElement.dataset.mode = 'dark'; else delete document.documentElement.dataset.mode; $('meta[name=theme-color]').content = dark ? '#10172B' : '#E8ECF5'; return t === 'aurora' ? 'dark' : t; }
@@ -405,14 +522,15 @@ function setSheet() {
 const BOARD = { ochre: '--sq1:#F7E6B8;--sq2:#DDA743', sea: '--sq1:#DCE8EE;--sq2:#6F9DB5', plum: '--sq1:#EEE3EE;--sq2:#A97FA9', slate: '--sq1:#E3E5E9;--sq2:#8E96A5' };
 
 /* Buttons and keys */
-const DO = { new: newSheet, undo, hint: getHint, prev: () => go(ply - 1), next: () => go(ply + 1), last: () => go(G.moves.length), menu: menuSheet, review, here: playFromHere, done: endReview, mistake: () => { const i = nextMistake(ply); if (i) go(i); } };
+const DO = { invite: inviteSheet, rematch: () => link?.send({ t: 'offer', kind: 'rematch' }), yes: () => link?.send({ t: 'answer', yes: true }), no: () => link?.send({ t: 'answer', yes: false }), new: newSheet, undo, hint: getHint, prev: () => go(ply - 1), next: () => go(ply + 1), last: () => go(G.moves.length), menu: menuSheet, review, here: playFromHere, done: endReview, mistake: () => { const i = nextMistake(ply); if (i) go(i); } };
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) { wake(); DO[b.dataset.do](); } });
 $('#moves').addEventListener('click', e => { const b = e.target.closest('[data-ply]'); if (b) go(+b.dataset.ply); });
 const scrub = e => { if (progress !== null) return; const r = $('#graph').getBoundingClientRect(); go(Math.round((e.clientX - r.left) / r.width * G.moves.length)); };
 $('#graph').addEventListener('pointerdown', e => { try { $('#graph').setPointerCapture(e.pointerId); } catch {} scrub(e); });
 $('#graph').addEventListener('pointermove', e => { if (e.buttons) scrub(e); });
 document.addEventListener('keydown', e => {
-  if (sheet || e.altKey || e.target.closest('textarea')) return;
+  if (sheet || e.altKey || e.target.closest('textarea,input')) return;
+  if (e.key === 'Escape' && finale) { endFinale(); return paint(); }
   if (e.key === 'Escape' && board.querySelector('.promo')) { clearPick(); return paint(); }
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); return undo(); }
   if (e.ctrlKey || e.metaKey) return;
@@ -424,8 +542,9 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => them
 
 /* Start */
 document.documentElement.dataset.board = S.board; theme(); buildBoard();
-{ const g = store.get('game', null); try { open(g && Array.isArray(g.moves) ? { ...blank(), ...g } : blank({ mode: S.mode, level: S.level })); } catch { open(blank()); } }
+{ const g = store.get('game', null); try { open(g && Array.isArray(g.moves) ? { ...blank(), ...g } : blank({ mode: S.mode === 'two' ? 'two' : 'cpu', level: S.level })); } catch { open(blank()); } }
 paint(); cpu();
+{ const id = Online.code(new URLSearchParams(location.search).get('g') || ''); if (location.search) history.replaceState(null, '', location.pathname); if (id) joinSheet(id); }
 if ('serviceWorker' in navigator) {
   if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => toast('Updated · Tap to reload', () => location.reload()), { once: true });
   navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); })).catch(() => {});

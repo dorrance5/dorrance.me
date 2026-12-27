@@ -60,13 +60,14 @@ const check = (n, ok, info) => { done++; if (!ok) failed++; console.log(`${ok ? 
       await touch(p, 'h2', 'g1'); await p.tap('.promo [aria-label=queen]'); check('black takes and becomes a queen by dragging', await moves(p) === 'a8=N hxg1=Q+' && await tidy(p), await moves(p));
       await p.tap('[data-do=undo]'); check('undo gives the pawn back', await tidy(p));
       p = await page({ game: two('e2e4 a7a6 e4e5 d7d5') }); await tap(p, 'e5', 'd6'); check('en passant removes the pawn', /exd6$/.test(await moves(p)) && await tidy(p));
-      p = await page({ game: two('e2e4 e7e5 d1h5 b8c6 f1c4 g8f6') }); await tap(p, 'h5', 'f7'); check('checkmate is announced', /Checkmate\. White wins/.test(await say(p)), await say(p)); await shot(p, 'mate');
+      p = await page({ game: two('e2e4 e7e5 d1h5 b8c6 f1c4 g8f6') }); await tap(p, 'h5', 'f7'); check('checkmate is announced', /Checkmate\. White wins/.test(await say(p)), await say(p)); await p.waitForSelector('.finale.open .fin-acts .pill'); check('the banner opens clear of the beaten king and shows who gives mate', await p.evaluate(() => { const b = document.querySelector('.band').getBoundingClientRect(), k = sqEls.get(live.kings[1]).getBoundingClientRect(), w = document.querySelector('.words strong'); return (b.top >= k.bottom || b.bottom <= k.top) && document.querySelectorAll('.beams path').length === 1 && w.getBoundingClientRect().right <= b.right && /White wins in 4 moves/.test(document.querySelector('.words').innerText); })); await p.waitForTimeout(500); await shot(p, 'mate');
+      await p.tap('.finale', { position: { x: 60, y: 60 } }); check('a tap on the board closes it, and the buttons go below', !(await p.$('.finale')) && (await p.$$('#acts .pill')).length === 2); await p.reload(); await p.waitForSelector('.pcs svg'); await p.waitForTimeout(300); check('it does not play again later', !(await p.$('.finale')));
       await p.tap('[data-do=review]'); await reviewed(p); check('the review finds the blunder and the better move', /Blunder.*Best was/s.test(await say(p)) && await p.evaluate(() => ply) === 6 && await p.$eval('#arrows', e => !!e.innerHTML), await say(p));
       check('both players get an accuracy', (await p.$$eval('.acc b', l => l.map(e => parseInt(e.textContent)))).every(n => n >= 0 && n <= 100)); await shot(p, 'review');
       const r = await (await p.$('#graph')).boundingBox(); await p.touchscreen.tap(r.x + 2, r.y + 20); check('the graph moves through the game', await p.evaluate(() => ply) === 0);
       await p.tap('[data-do=done]'); check('Done goes back to the end', /Checkmate/.test(await say(p)));
       p = await page({ game: two('g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1'), set: { turn: true } }); check('the board turns to the side to move', await p.evaluate(() => flipped())); await tap(p, 'f6', 'g8'); check('threefold repetition is a draw', /Draw.*three times/s.test(await say(p)));
-      p = await page({ game: two('', { start: '7k/8/5K2/6Q1/8/8/8/8 w - - 0 1' }) }); await tap(p, 'g5', 'g6'); check('stalemate is a draw', /Stalemate/.test(await say(p)));
+      p = await page({ game: two('', { start: '7k/8/5K2/6Q1/8/8/8/8 w - - 0 1' }) }); await tap(p, 'g5', 'g6'); check('stalemate is a draw', /Stalemate/.test(await say(p))); await p.waitForSelector('.finale.open'); await shot(p, 'draw');
     },
     async computer() {
       const p = await page();

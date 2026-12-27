@@ -10,3 +10,12 @@ id = "6c9a192e26a4485fb1e730651ae0d9e5"
 # The dorrance.me admin (auth.js). The password is the secret ADMIN_PASSWORD; Recipes' GitHub token is the secret GITHUB_TOKEN.
 [vars]
 ADMIN = "Mitchell"
+
+# Online chess (chess.js): one Durable Object for each game. SQLite storage is the kind the Free plan allows.
+[[durable_objects.bindings]]
+name = "CHESS"
+class_name = "ChessGame"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChessGame"]

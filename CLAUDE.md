@@ -14,7 +14,7 @@ This is a static site of small phone apps. Cloudflare Pages (project `dorrance5`
 
 - The site must cost nothing to run. The only bill is the yearly renewal of the domain `dorrance.me` at Cloudflare Registrar.
 - Use only free services on free plans. Do not start a trial, a paid plan or a paid API, and do not add a payment method.
-- Ask the owner before you add a service, an API key or a Cloudflare binding. Today the site uses only Cloudflare Pages, GitHub Pages (by hand only), GitHub Actions, the GitHub API (from the Worker), Cloudflare DNS, one Cloudflare Worker with one KV namespace and the owner's Google Apps Script (Parking).
+- Ask the owner before you add a service, an API key or a Cloudflare binding. Today the site uses only Cloudflare Pages, GitHub Pages (by hand only), GitHub Actions, the GitHub API (from the Worker), Cloudflare DNS, one Cloudflare Worker with one KV namespace and the owner's Google Apps Script (Parking), and a Durable Object in that Worker for online chess (the owner said yes on 2026-12-27; SQLite storage only, the Free plan has no other kind).
 - GitHub: keep the repository public. Pages and Actions are free for public repositories. In workflows, use only standard runners such as `ubuntu-latest`. Larger runners cost money even for public repositories. Do not use Git LFS.
 - Cloudflare Pages free plan: 500 builds a month (each push and each Recipes save is one), 20,000 files and 25 MiB a file.
 - Keep the published site under 1 GB. Put photos in as small JPEGs.
@@ -101,6 +101,9 @@ This is a static site of small phone apps. Cloudflare Pages (project `dorrance5`
 - `chess/` stands alone, with its own design. It uses nothing from `shared/` except the `theme` key. The owner said it doesn't need to fit in (2026-12-27). The home page has a key for it; its glyph there is the knight from `pieces.js`, copied inline.
 - `rules.js` has the rules, FEN, SAN and PGN. `engine.js` is the computer player, written for this app, and runs in `worker.js`. `openings.js` has the opening names and the computer's first moves. `pieces.js` has the piece drawings. `app.js` is the page. The first three have no page code.
 - `LEVELS` in `engine.js` sets how each level plays. `app.js` has its own list of the level names.
+- Online games: `online.js` keeps the connection, `worker/chess.js` holds each game in a Durable Object (`ChessGame`) and checks every move with `chess/rules.js`. So a change to `rules.js` needs a Worker deploy too. The server's game is the true one; `heard()` in `app.js` brings the phone in line with it. A game is deleted a day after its last move (the owner's choice). A seat is taken only by a tap on Join, because a link preview may run the page.
+- Online checks: `NODE_PATH=<folder with playwright> node chess/test/online.cjs [folder for screenshots]` runs the real Worker on this computer with `wrangler dev`, two phones and lost connections.
+- `playFinale()` is the end of a game (lines to the king, the king falls, the banner on the half without the king, confetti for a win). It plays once, when the game ends, never for a game that is opened again.
 - The board acts on pointer events. A touch that opens the promotion choice must not also press it (`press` in `askPromo`).
 - The status strip rules (`--band`, `--top`, `--cut`) are copies in `chess/style.css`.
 - Saved in localStorage: `chess.game`, `chess.games` (the last 60), `chess.rec` and `chess.set`.
@@ -109,9 +112,9 @@ This is a static site of small phone apps. Cloudflare Pages (project `dorrance5`
 
 ## Accounts and the API Worker
 
-- `worker/` is the API Worker on `dorrance.me/api/*`: the TV Mount library, the dorrance.me accounts (`worker/auth.js`) and the Recipes saves. `docs/accounts.md` tells how the accounts work and how to use them in an app.
+- `worker/` is the API Worker on `dorrance.me/api/*`: the TV Mount library, the dorrance.me accounts (`worker/auth.js`), the Recipes saves and online chess (`worker/chess.js`). `docs/accounts.md` tells how the accounts work and how to use them in an app.
 - Run the Worker checks: `node --test worker/test/*.test.js`
-- A push does not deploy the Worker. After a change in `worker/`, run the Worker checks and the checks of the apps that use the changed routes, then run `npx wrangler deploy` in `worker/`. Then check that `https://dorrance.me/api/tvmount/lib` still answers.
+- A push does not deploy the Worker. After a change in `worker/`, run the Worker checks and the checks of the apps that use the changed routes, then run `npx wrangler deploy` in `worker/`. In a cloud session with the owner's Cloudflare token saved as a network secret, put `CLOUDFLARE_API_TOKEN=proxy-injected NODE_USE_ENV_PROXY=1` before the command. Then check that `https://dorrance.me/api/tvmount/lib` still answers.
 - `recipes/meals.js` is part of the Worker too: `worker/meals.js` imports it for the Recipes meal plan. A change to it needs the same Worker checks and deploy.
 
 ## Commits
