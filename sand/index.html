@@ -122,13 +122,15 @@ input[type=range]{width:100%;height:44px;margin:0 0 6px;accent-color:var(--blue)
 </div>
 <div id="veil" hidden></div><section id="pop" role="dialog" hidden></section><section id="sheet" role="dialog" hidden></section>
 <div id="toast" role="status"></div>
-<script src="sim.js"></script>
-<script src="engine/util.js"></script>
-<script src="engine/elements.js"></script>
-<script src="engine/particles.js"></script>
-<script src="engine/matter.min.js"></script>
-<script src="engine/softBody.js"></script>
-<script src="engine/zombies.js"></script>
-<script src="app.js"></script>
+<script src="sim.js?v=4"></script>
+<script src="engine/util.js?v=4"></script>
+<script src="engine/elements.js?v=4"></script>
+<script src="engine/particles.js?v=4"></script>
+<script src="engine/matter.min.js?v=4"></script>
+<script src="engine/softBody.js?v=4"></script>
+<script src="engine/zombies.js?v=4"></script>
+<script src="app.js?v=4"></script>
+<script>/* An update that lands while the page loads can mix two versions: then load once more */
+try{if(document.getElementById("mat").innerHTML)sessionStorage.removeItem("sand.again");else if(!sessionStorage.getItem("sand.again")){sessionStorage.setItem("sand.again",1);location.reload()}}catch(e){}</script>
 </body>
 </html>

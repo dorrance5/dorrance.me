@@ -34,3 +34,6 @@ test('every brush draws inside its size, and overwrite off fills only empty spac
   for (const k of ['circle', 'square', 'spray', 'mist', 'clumps', 'checker', 'stripes']) { go(`start(80, 80); for (let k = 0; k < 60; k++) Sand.paint(40, 40, 32, WALL, '${k}')`); const n = go('count(WALL)'); assert.ok(n > 40 && n <= 1024, k + n); assert.equal(go('(() => { let o = 0; gameImagedata32.forEach((e, i) => { const x = i % width, y = i / width | 0; if (e === WALL && y < MAX_Y_IDX && (x < 23 || x > 56 || y < 23 || y > 56)) o++; }); return o; })()'), 0, k); }
   go("start(40, 40); fill(0, 0, 39, 39, SAND); fill(20, 20, 21, 21, BACKGROUND); Sand.paint(20, 20, 16, WALL, 'square', false)"); assert.equal(go('count(WALL)'), 4); go("Sand.paint(20, 20, 16, BACKGROUND, 'square', false)"); assert.equal(go('count(WALL)'), 0);
 });
+test('the scripts carry the version of the cache, so a browser never pairs the page with old ones', () => {
+  const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), v = read('sw.js').match(/sand-v(\d+)/)[1], l = [...read('index.html').matchAll(/<script src="([^"?]+)(?:\?v=(\d+))?"/g)]; assert.equal(l.length, 8); for (const [, f, n] of l) { assert.equal(n, v, f); assert.ok(read('sw.js').includes(`'./${f}'`), f); }
+});

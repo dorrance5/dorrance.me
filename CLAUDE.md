@@ -119,7 +119,7 @@ This is a static site of small phone apps. Cloudflare Pages (project `dorrance5`
 - One finger draws, two zoom and move the view. The status strip rules (`--band`, `--pb`, `--top`) are copies in `index.html`; the sand itself may run under the clock on purpose.
 - The number of grains stays about the same on every screen (`fit()`), so opening the phone makes them bigger. In localStorage: `sand.world`, `sand.set`, `sand.found`, `sand.tip`. Saved pictures and the checkpoint are in IndexedDB (`sand`). Saved pictures hold the materials' numbers: add new ones at the end.
 - Unit tests: `node --test sand/test/*.test.js`. Browser checks: `NODE_PATH=<folder with playwright> node sand/test/flows.cjs [folder for screenshots]`. The icons are kept as they are.
-- Increase `CACHE` in `sand/sw.js` after any change in `sand/`. Files are served only from the cache. A new version loads by itself once the page is out of sight.
+- Increase `CACHE` in `sand/sw.js` after any change in `sand/`. Set the `?v=` numbers of the scripts in `sand/index.html` to the same number (a unit test checks it): Cloudflare lets browsers keep a script for 4 hours, and on 2026-12-28 the owner's phone paired a new page with old scripts and showed empty buttons. Files are served only from the cache. A new version loads by itself once the page is out of sight.
 
 ## Accounts and the API Worker
 
