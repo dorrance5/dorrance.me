@@ -117,11 +117,12 @@ This is a static site of small phone apps. Cloudflare Pages (project `dorrance5`
 - `sim.js` has the world around the engine: its size, the game loop, the brushes, the spigots, the floor, saving, the hand, the discoveries (`FINDS`), Rocket and Cloner. It loads before the engine. `app.js` is the page: drawing, glow, fingers, zoom, shapes (`SHAPES`) and the panel. A grain's color is also its material, so the colors can't be changed on their own.
 - All these scripts share one global scope with the engine, so a new name at the top of `app.js` must not be one of the engine's (`elements` is taken).
 - The elements are in a small window (`#win`, `materials()`) that stays open while the game runs and you draw, and moves by its top. The owner asked for it on 2026-12-28: do not cover the sand with a list again.
+- Zombies have health (`wear()`, `hurt()` in `sim.js`) and a bar over the head (`health()` in `app.js`, a switch in Settings). At 0 a new one comes.
 - The floor has its own button on the panel (the owner's wish).
 - One finger draws, two zoom and move the view. The status strip rules (`--band`, `--pb`, `--top`) are copies in `index.html`; the sand itself may run under the clock on purpose.
 - The number of grains stays about the same on every screen (`fit()`), so opening the phone makes them bigger. In localStorage: `sand.world`, `sand.set`, `sand.found`, `sand.tip`. Saved pictures and the checkpoint are in IndexedDB (`sand`). Saved pictures hold the materials' numbers: add new ones at the end.
 - Unit tests: `node --test sand/test/*.test.js`. Browser checks: `NODE_PATH=<folder with playwright> node sand/test/flows.cjs [folder for screenshots]`. The icons are kept as they are.
-- Increase `CACHE` in `sand/sw.js` after any change in `sand/`. Set the `?v=` numbers of the scripts in `sand/index.html` to the same number (a unit test checks it): Cloudflare lets browsers keep a script for 4 hours, and on 2026-12-28 the owner's phone paired a new page with old scripts and showed empty buttons. Files are served only from the cache. A new version loads by itself once the page is out of sight.
+- Increase `CACHE` in `sand/sw.js` after any change in `sand/`. Set the `?v=` numbers of the scripts in `sand/index.html` to the same number, and `VERSION` in `app.js` and in the last script of `index.html` (a unit test checks it): Cloudflare lets browsers keep a script for 4 hours, and on 2026-12-28 the owner's phone paired a new page with old scripts and showed empty buttons. Files are served only from the cache. A new version loads by itself once the page is out of sight.
 
 ## Accounts and the API Worker
 

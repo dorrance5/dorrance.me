@@ -1,5 +1,6 @@
 // The page: draws the world, takes the fingers, and has the panel with everything that opens from it. The world is in sim.js,
 // the materials and zombies in engine/ (see README.md). Free software under the GNU General Public License, version 3 or later. See LICENSE.
+const VERSION = 6;   // the same as CACHE in sw.js; index.html checks it
 startSand();
 const $ = id => document.getElementById(id), pit = $('pit'), view = $('view'), glow = $('glow'), ink = view.getContext('2d', { alpha: false }), shine = glow.getContext('2d');
 const css = e => `rgb(${e & 255},${e >> 8 & 255},${e >> 16 & 255})`, HAND = -1;
@@ -46,7 +47,7 @@ const lines = ({ from: [a, b], to: [c, d] }) => S.figure === 'line' ? [[[a, b], 
 /* ---- settings, kept between visits ---- */
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem('sand.' + k); localStorage.setItem('sand.' + k, v); } catch (e) { return null; } };
 const POURS = [[SAND, 1], [WATER, 1], [SALT, 1], [OIL, 1]];
-const S = { mat: SAND, tool: 'brush', shape: 'circle', figure: 'line', size: 1, mirror: false, over: true, speed: 60, chunky: false, glow: true, winX: 0, winY: 1, zombies: 4, pours: POURS.map(p => [...p]) };
+const S = { mat: SAND, tool: 'brush', shape: 'circle', figure: 'line', size: 1, mirror: false, over: true, speed: 60, chunky: false, glow: true, bars: true, winX: 0, winY: 1, zombies: 4, pours: POURS.map(p => [...p]) };
 try {   // only what still makes sense is taken over
   const o = JSON.parse(store('set')) || {}; for (const k in S) if (typeof o[k] === typeof S[k] && k !== 'mat' && k !== 'pours') S[k] = o[k];
   S.size = clamp(S.size | 0, 0, 5); S.speed = clamp(S.speed || 60, 10, 120); S.winX = clamp(S.winX || 0, 0, 1); S.winY = clamp(S.winY || 0, 0, 1); S.zombies = clamp(S.zombies | 0, 0, 60); if (!BRUSHES[S.shape]) S.shape = 'circle'; if (!SHAPES[S.figure]) S.figure = 'line';
@@ -77,7 +78,15 @@ function draw() {
   ticks++; px.set(gameImagedata32); ink.putImageData(img, 0, 0);
   for (const p of Sand.flying) { ink.fillStyle = p.rocket ? '#FFF' : p.color; ink.fillRect(Math.round(p.x), Math.round(p.y), p.rocket ? 2 : 1, p.rocket ? 2 : 1); }
   if (stroke && stroke.line) { ink.strokeStyle = S.mat === BACKGROUND ? '#777' : css(S.mat); ink.lineWidth = cells(); ink.lineCap = S.shape === 'square' ? 'square' : 'round'; ink.lineJoin = 'round'; ink.globalAlpha = .7; ink.beginPath(); for (const m of S.mirror ? [0, 1] : [0]) { const f = ([x, y]) => [m ? width - 1 - x : x, y]; for (const l of lines(stroke)) l.concat(l.length < 3 ? [l[1]] : []).forEach((p, i) => i ? ink.lineTo(...f(p)) : ink.moveTo(...f(p))); } ink.stroke(); ink.globalAlpha = 1; }
+  if (S.bars) health();
   glow.hidden = !S.glow; if (S.glow) light();
+}
+// A bar over each zombie's head: green, then yellow, then red
+function health() {
+  for (const z of zombies) {
+    if (z.health === undefined) continue; const b = z.compositeBody.bodies, x = Math.round(b[0].position.x) - 8, y = Math.max(1, Math.round(Math.min(...b.map(b => b.position.y))) - 9), n = clamp(Math.ceil(z.health / 100 * 14), 1, 14);
+    ink.fillStyle = '#000'; ink.fillRect(x - 1, y - 1, 18, 5); ink.fillStyle = '#5A5A5D'; ink.fillRect(x, y, 16, 3); ink.fillStyle = '#1B1B1C'; ink.fillRect(x + 1, y, 14, 3); ink.fillStyle = z.health > 60 ? '#5FD068' : z.health > 30 ? '#F2C94C' : '#FF5A4F'; ink.fillRect(x + 1, y, n, 3);
+  }
 }
 // Fire, lava and cryo light up what is around them: a small blurred picture of the hot and cold cells, stretched over the sand
 function light() {
@@ -230,13 +239,13 @@ async function pictures() {
 function settings() {
   const tile = (c, i) => `<b class="tile" style="background:${c}">${i}</b>`, sw = (a, c, i, n, on) => `<button class="row" role="switch" aria-checked="${on}" data-a="${a}">${tile(c, i)}<span>${n}</span><b class="tog"></b></button>`;
   sheet('Settings', `<h3>Simulation</h3><div class="card"><div class="row">${tile('#4CC35A', I.speed)}<span>Speed</span><em id="rate">${S.speed} / s</em><button class="mini" data-a="speed" ${S.speed === 60 ? 'disabled' : ''}>Reset</button></div><div class="slide"><input type="range" id="speed" min="10" max="120" step="5" value="${S.speed}" aria-label="Speed"></div>
-    <div class="row">${tile('#3B8BF5', I.grid)}<span>Pixel size</span><div class="seg"><button data-a="fine" class="${S.chunky ? '' : 'on'}">Fine</button><button data-a="chunky" class="${S.chunky ? 'on' : ''}">Chunky</button></div></div>${sw('glow', '#F29A3F', I.sun, 'Glow', S.glow)}</div>
+    <div class="row">${tile('#3B8BF5', I.grid)}<span>Pixel size</span><div class="seg"><button data-a="fine" class="${S.chunky ? '' : 'on'}">Fine</button><button data-a="chunky" class="${S.chunky ? 'on' : ''}">Chunky</button></div></div>${sw('glow', '#F29A3F', I.sun, 'Glow', S.glow)}${sw('bars', '#E5534B', I['s-heart'], 'Health bars', S.bars)}</div>
     <p class="note">Chunky pixels are twice as big and use less battery. Glow makes fire, lava and cryo light up what is around them.</p>
     <div class="card"><button class="row" data-a="finds">${tile('#C44DEB', I.star)}<span>Discoveries</span><em>${Sand.found.size} of ${Sand.FINDS.length}</em>${I.chev}</button></div>
     <div class="card"><a class="row" href="/">${tile('#5C5C60', I.home)}<span>dorrance.me</span>${I.chev}</a><a class="row" href="https://github.com/joshdon/ProjectSand" target="_blank" rel="noopener">${tile('#5C5C60', I.info)}<span>Made with Project Sand<small>By Josh Don and Ben Don, GNU GPL 3</small></span>${I.chev}</a></div>`, (a, t) => {
     if (a === 'finds') return finds(); if (a === 'speed') { S.speed = 60; keepSet(); return settings(); }
     if (a === 'fine' || a === 'chunky') { const c = a === 'chunky'; if (c !== S.chunky) { rescale(c); } keepSet(); return settings(); }
-    if (a === 'glow') S.glow = !S.glow; if (t.hasAttribute('aria-checked')) t.setAttribute('aria-checked', S.glow); keepSet();
+    if (a === 'glow' || a === 'bars') { S[a] = !S[a]; t.setAttribute('aria-checked', S[a]); } keepSet();
   }, { mid: true, text: 'Done' });
   $('speed').oninput = e => { S.speed = +e.target.value; $('rate').textContent = S.speed + ' / s'; document.querySelector('[data-a=speed]').disabled = S.speed === 60; keepSet(); };
 }

@@ -50,14 +50,36 @@ function startSand() {
   function drag(x, y) { if (held) { held.pointA.x = x; held.pointA.y = y; } }
   function letGo() { if (held) Matter.Composite.remove(softBodyEngine.world, held); held = null; softBodyDragStart = 0; softBodyMouseConstraint = null; }
   function animate(ticks) {
-    softBodyAnimate(ticks * 12); softBodyRender();
+    // The engine swaps a burning zombie for a new one after a second. Here it burns until its health is gone, or until water puts it out.
+    for (const z of zombies) { if (z.health === undefined) { z.health = 100; z.rest = 0; } z.burnRespawnTime = 1e9; const v = z.compositeBody.bodies[0].velocity; z.was = [v.x, v.y]; }
+    softBodyAnimate(ticks * 12); for (let n = zombies.length - 1; n >= 0; n--) if (zombies[n].was) wear(zombies[n], n, ticks); softBodyRender();
     for (const z of zombies) if (z.state) find(['', 'zfire', 'zwet', 'zice'][z.state]);
+  }
+
+  /* ---- a zombie's health, 0 to 100: hot, sharp and hard things take it, rest brings it back ---- */
+  function hurt(z, n) { if (z.health > 0) { z.health -= n; z.rest = 0; } }
+  function wear(z, n, ticks) {
+    let pain = z.state === ZOMBIE_STATE_BURNING ? .35 : z.state === ZOMBIE_STATE_FROZEN ? .05 : 0; const all = z.compositeBody.bodies, head = all[0], mine = z.isDragging();
+    for (const b of all) if (b.__interactsWithMainCanvas) {
+      const x1 = clamp(Math.floor(b.position.x) - 2, 0, width - 5), y1 = clamp(Math.floor(b.position.y) - 2, 0, height - 5); let bad = 0;
+      for (let k = 0; k < 25; k++) { const e = gameImagedata32[(y1 + (k / 5 | 0)) * width + x1 + k % 5]; if (e === ACID || e === LAVA || e === BURNING_THERMITE) bad = .3; else if (e === CRYO && !bad) bad = .1; } pain += bad;
+    }
+    for (const p of flying) if (!p.rocket && Math.abs(p.x - head.position.x) < 6 && Math.abs(p.y - head.position.y - 10) < 16) pain += .15;   // fireworks
+    const hit = Math.hypot(z.was[0], z.was[1]) - Math.hypot(head.velocity.x, head.velocity.y); if (!mine && hit > 3) hurt(z, hit * 5);   // thrown at something
+    if (pain) hurt(z, pain * ticks); else if ((z.rest += ticks) > 240) z.health = Math.min(100, z.health + .05 * ticks);
+    if (z.health <= 0) { if (mine) letGo(); replaceZombie(n); zombies[n].health = 100; zombies[n].rest = 0; if (Sand.onfall) Sand.onfall(); }
+  }
+  // An explosion hurts who is near it, a big one more
+  const BANGS = [NITRO_PARTICLE, NAPALM_PARTICLE, C4_PARTICLE, METHANE_PARTICLE, CHARGED_NITRO_PARTICLE];
+  function blast(t, p) {
+    if (t === NUKE_PARTICLE) for (const z of zombies) hurt(z, 100);
+    else if (BANGS.includes(t)) for (const z of zombies) { const b = z.compositeBody.bodies[0].position; if (distance(b.x, b.y, p.x, p.y) < p.size + 14) hurt(z, Math.min(35, 2 + p.size * .5)); }
   }
 
   /* ---- discoveries: what the materials do to each other, noticed the first time ---- */
   const FINDS = [['brine', 'Salt water', 'Pour salt into water'], ['grow', 'Growing', 'Give a plant water'], ['steam', 'Steam', 'Boil some water'], ['rock', 'Lava rock', 'Cool lava down with water'], ['spray', 'Lava spray', 'Pour oil next to lava'],
     ['wildfire', 'Wildfire', 'Set fire to a plant'], ['slick', 'Oil fire', 'Set fire to oil'], ['fuse', 'Lit fuse', 'Set fire to a fuse'], ['drip', 'Dripping wax', 'Hold fire to wax'], ['thaw', 'Salted ice', 'Put salt on ice'],
-    ['chill', 'Deep freeze', 'Let cryo touch something'], ['quench', 'Frozen lava', 'Pour cryo on lava'], ['gas', 'Natural gas', 'Leave oil on lava rock'], ['set', 'Set concrete', 'Leave concrete alone for a while'], ['mud', 'Wet soil', 'Water some soil'],
+    ['chill', 'Deep freeze', 'Pour cryo on water or a wall'], ['quench', 'Frozen lava', 'Pour cryo on lava'], ['gas', 'Natural gas', 'Leave oil on lava rock'], ['set', 'Set concrete', 'Leave concrete alone for a while'], ['mud', 'Wet soil', 'Water some soil'],
     ['tree', 'A tree', 'Keep the soil wet, and wait'], ['pollen', 'Pollen', 'Look closely at the leaves'], ['charged', 'Charged nitro', 'Mix nitro into soil'], ['column', 'Pillar of fire', 'Set fire to charged nitro'], ['powder', 'Gunpowder', 'Set fire to gunpowder'],
     ['nitro', 'Nitro', 'Set fire to nitro'], ['napalm', 'Napalm', 'Set fire to napalm'], ['c4', 'C-4', 'Set fire to C-4'], ['methane', 'Gas explosion', 'Set fire to methane'], ['thermite', 'Burning thermite', 'Set fire to thermite'],
     ['breach', 'Through the wall', 'Burn thermite on a wall'], ['acid', 'Eaten away', 'Pour acid on a wall'], ['star', '??? star', '??? likes something from the beach'], ['spiral', '??? spiral', '??? likes something from the kitchen'], ['shuffle', '??? shuffle', '??? does not like the heat'],
@@ -80,7 +102,7 @@ function startSand() {
     }
   }
   const PARTS = { [NITRO_PARTICLE]: 'nitro', [NAPALM_PARTICLE]: 'napalm', [C4_PARTICLE]: 'c4', [LAVA_PARTICLE]: 'spray', [MAGIC1_PARTICLE]: 'star', [MAGIC2_PARTICLE]: 'spiral', [METHANE_PARTICLE]: 'methane', [TREE_PARTICLE]: 'tree', [CHARGED_NITRO_PARTICLE]: 'column', [NUKE_PARTICLE]: 'nuke' };
-  const add = particles.addActiveParticle.bind(particles); particles.addActiveParticle = (t, x, y, i) => { const p = add(t, x, y, i); if (p && PARTS[t]) find(PARTS[t]); return p; };
+  const add = particles.addActiveParticle.bind(particles); particles.addActiveParticle = (t, x, y, i) => { const p = add(t, x, y, i); if (p) { if (PARTS[t]) find(PARTS[t]); if (zombies.length) blast(t, p); } return p; };
 
   /* ---- our own two ---- */
   function CLONER_ACTION(x, y, i) {

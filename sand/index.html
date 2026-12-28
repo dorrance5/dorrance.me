@@ -132,15 +132,17 @@ input[type=range]{width:100%;height:44px;margin:0 0 6px;accent-color:var(--blue)
 </div>
 <section id="win" role="dialog" hidden></section><div id="veil" hidden></div><section id="pop" role="dialog" hidden></section><section id="sheet" role="dialog" hidden></section>
 <div id="toast" role="status"></div>
-<script src="sim.js?v=5"></script>
-<script src="engine/util.js?v=5"></script>
-<script src="engine/elements.js?v=5"></script>
-<script src="engine/particles.js?v=5"></script>
-<script src="engine/matter.min.js?v=5"></script>
-<script src="engine/softBody.js?v=5"></script>
-<script src="engine/zombies.js?v=5"></script>
-<script src="app.js?v=5"></script>
-<script>/* An update that lands while the page loads can mix two versions: then load once more */
-try{if(document.getElementById("mat").innerHTML)sessionStorage.removeItem("sand.again");else if(!sessionStorage.getItem("sand.again")){sessionStorage.setItem("sand.again",1);location.reload()}}catch(e){}</script>
+<script src="sim.js?v=6"></script>
+<script src="engine/util.js?v=6"></script>
+<script src="engine/elements.js?v=6"></script>
+<script src="engine/particles.js?v=6"></script>
+<script src="engine/matter.min.js?v=6"></script>
+<script src="engine/softBody.js?v=6"></script>
+<script src="engine/zombies.js?v=6"></script>
+<script src="app.js?v=6"></script>
+<script>/* While an update is published, the page can get an older script than its own. Then fetch them all afresh and load once more. */
+(function(){var ok=false;try{ok=VERSION===6&&!!document.getElementById("mat").innerHTML}catch(e){}
+try{if(ok)return sessionStorage.removeItem("sand.again");var n=+sessionStorage.getItem("sand.again");if(n>3)return;sessionStorage.setItem("sand.again",n+1)}catch(e){return}
+setTimeout(function(){Promise.all([].map.call(document.querySelectorAll("script[src]"),function(s){return fetch(s.src,{cache:"reload"})})).then(function(){location.reload()},function(){})},n?5000:300)})()</script>
 </body>
 </html>
