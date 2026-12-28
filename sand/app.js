@@ -23,7 +23,7 @@ const I = {
   gear: svg('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path stroke-width="3" d="M12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1 1M17.400 17.400l1 1M5.600 18.400l1-1M17.400 6.600l1-1"/>'),
   hand: svg('<path d="M7 12V6.500a1.500 1.500 0 0 1 3 0V11V4.500a1.500 1.500 0 0 1 3 0V11V5.500a1.500 1.500 0 0 1 3 0V12V8.500a1.500 1.500 0 0 1 3 0V15a6.500 6.500 0 0 1-12 3.500L4 14a1.500 1.500 0 0 1 2.500-1.500z"/>'),
   mirror: svg('<path d="M12 3v18M9 7L3 18h6zM15 7l6 11h-6z"/>'), layers: svg('<path class="f" d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>'), speed: svg('<circle cx="12" cy="12" r="9"/><path d="M12 13l4-5"/>'), grid: svg('<path class="f" stroke-width="0" d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>'),
-  sun: svg('<circle class="f" cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.500 5.500l1.500 1.500M17 17l1.500 1.500M5.500 18.500L7 17M17 7l1.500-1.500"/>'), floor: svg('<path stroke-width="3" d="M3 19h18"/><path d="M12 4v10M8 10l4 4 4-4"/>'), star: svg('<path class="f" d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>'), home: svg('<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>'), info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.1"/>'), minus: svg('<path d="M5 12h14"/>'), plus: svg('<path d="M5 12h14M12 5v14"/>')
+  sun: svg('<circle class="f" cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.500 5.500l1.500 1.500M17 17l1.500 1.500M5.500 18.500L7 17M17 7l1.500-1.500"/>'), floor: svg('<path stroke-width="3" d="M3 20h18"/><path class="f" d="M6 15.500l6-9 6 9z"/>'), star: svg('<path class="f" d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>'), home: svg('<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>'), info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.1"/>'), minus: svg('<path d="M5 12h14"/>'), plus: svg('<path d="M5 12h14M12 5v14"/>')
 };
 
 /* ---- brushes and shapes ---- */
@@ -46,10 +46,10 @@ const lines = ({ from: [a, b], to: [c, d] }) => S.figure === 'line' ? [[[a, b], 
 /* ---- settings, kept between visits ---- */
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem('sand.' + k); localStorage.setItem('sand.' + k, v); } catch (e) { return null; } };
 const POURS = [[SAND, 1], [WATER, 1], [SALT, 1], [OIL, 1]];
-const S = { mat: SAND, tool: 'brush', shape: 'circle', figure: 'line', size: 1, mirror: false, over: true, speed: 60, chunky: false, glow: true, zombies: 4, pours: POURS.map(p => [...p]) };
+const S = { mat: SAND, tool: 'brush', shape: 'circle', figure: 'line', size: 1, mirror: false, over: true, speed: 60, chunky: false, glow: true, winX: 0, winY: 1, zombies: 4, pours: POURS.map(p => [...p]) };
 try {   // only what still makes sense is taken over
   const o = JSON.parse(store('set')) || {}; for (const k in S) if (typeof o[k] === typeof S[k] && k !== 'mat' && k !== 'pours') S[k] = o[k];
-  S.size = clamp(S.size | 0, 0, 5); S.speed = clamp(S.speed || 60, 10, 120); S.zombies = clamp(S.zombies | 0, 0, 60); if (!BRUSHES[S.shape]) S.shape = 'circle'; if (!SHAPES[S.figure]) S.figure = 'line';
+  S.size = clamp(S.size | 0, 0, 5); S.speed = clamp(S.speed || 60, 10, 120); S.winX = clamp(S.winX || 0, 0, 1); S.winY = clamp(S.winY || 0, 0, 1); S.zombies = clamp(S.zombies | 0, 0, 60); if (!BRUSHES[S.shape]) S.shape = 'circle'; if (!SHAPES[S.figure]) S.figure = 'line';
   if (o.mat === HAND || NAMES.has(Sand.ALL[o.mat])) S.mat = o.mat === HAND ? HAND : Sand.ALL[o.mat]; (o.pours || []).slice(0, 4).forEach(([n, w], k) => { if (NAMES.has(Sand.ALL[n]) && w >= 0 && w <= 5) S.pours[k] = [Sand.ALL[n], w | 0]; });
 } catch (e) {}
 try { for (const id of JSON.parse(store('found')) || []) if (Sand.FINDS.some(f => f[0] === id)) Sand.found.add(id); Sand.watch(); } catch (e) {}
@@ -67,7 +67,7 @@ function fit() {
     const old = ready && Sand.save(); Sand.setSize(W, H); if (old) Sand.load(old); view.width = W; view.height = H; img = ink.createImageData(W, H); px = new Uint32Array(img.data.buffer);
     gw = Math.ceil(W / 8); gh = Math.ceil(H / 8); glow.width = gw; glow.height = gh; gimg = shine.createImageData(gw, gh); ready = true;
   }
-  view.style.width = W * cell + 'px'; view.style.height = H * cell + 'px'; glow.style.width = gw * 8 * cell + 'px'; glow.style.height = gh * 8 * cell + 'px'; zoom(1, 0, 0); pour();
+  view.style.width = W * cell + 'px'; view.style.height = H * cell + 'px'; glow.style.width = gw * 8 * cell + 'px'; glow.style.height = gh * 8 * cell + 'px'; zoom(1, 0, 0); pour(); place();
 }
 function pour() { Sand.spouts = S.pours.map(([e, n], k) => ({ x: Math.round(width * (k + 1) / 5 - n * 2.5), y: 0, wide: n * 5, e })); }
 function zoom(k, x, y) { k = clamp(k, 1, 8); Z = { k, x: clamp(x, pit.clientWidth * (1 - k), 0), y: clamp(y, pit.clientHeight * (1 - k), 0) }; view.style.transform = glow.style.transform = k === 1 ? '' : `translate(${Z.x}px,${Z.y}px) scale(${k})`; }
@@ -149,7 +149,8 @@ function show() {
   const br = S.tool === 'brush'; set('brush', I[S.shape] + (br && !hand ? I.up : '')); set('line', I['s-' + S.figure] + (!br && !hand ? I.up : '')); $('brush').classList.toggle('on', br && !hand); $('line').classList.toggle('on', !br && !hand); $('brush').setAttribute('aria-pressed', br); $('line').setAttribute('aria-pressed', !br);
   set('size', LABELS[S.size]); set('opts', I.opts); for (const id of ['brush', 'line', 'size', 'opts']) $(id).disabled = hand;
   set('pause', paused ? I.play : I.pause); $('pause').setAttribute('aria-label', paused ? 'Play' : 'Pause'); $('pause').classList.toggle('on', paused); set('undo', I.undo); $('undo').disabled = !back.length;
-  set('spigots', I.tap); set('people', I.man); set('save', I.save); set('flag', I.flag); set('trash', I.trash); set('gear', I.gear); keepSet();
+  if ($('win').dataset.only === 'false') for (const b of $('win').querySelectorAll('.cell')) { b.classList.toggle('on', +b.dataset.a === S.mat); b.setAttribute('aria-pressed', +b.dataset.a === S.mat); }
+  set('spigots', I.tap); set('people', I.man); set('floor', I.floor); $('floor').classList.toggle('on', Sand.floor); $('floor').setAttribute('aria-pressed', Sand.floor); set('save', I.save); set('flag', I.flag); set('trash', I.trash); set('gear', I.gear); keepSet();
 }
 function keep() { back.push(Sand.save()); if (back.length > 12) back.shift(); $('undo').disabled = false; }
 function undo() { const o = back.pop(); if (o) Sand.load(o); show(); }
@@ -167,12 +168,24 @@ function sheet(title, html, act, { mid = false, text = '', exit = shut } = {}) {
   const s = $('sheet'); $('pop').hidden = true; $('veil').hidden = true; s.className = mid ? 'mid' : ''; s.setAttribute('aria-label', title); s.innerHTML = `<header><h2>${title}</h2><button class="${text ? 'text' : ''}" aria-label="Close">${text || I.x}</button></header><div id="body">${html}</div>`; s.hidden = false; $('veil').hidden = !mid;
   s.querySelector('header button').onclick = exit; $('body').onclick = e => { const t = e.target.closest('[data-a]'); if (t) act(t.dataset.a, t); };
 }
+// The elements are in a small window over the sand. The game goes on, you can draw beside it, and it stays open until you close it.
 function materials(now, only, done) {
-  sheet(only ? 'Pour what?' : 'Elements', GROUPS.map(([g, l]) => { const c = l.filter(([, e]) => !only || Sand.LOOSE.has(e)); return c.length ? `<h3>${g}</h3><div class="grid">${c.map(([n, e]) => `<button class="cell${e === now ? ' on' : ''}" data-a="${e}">${swatch(e)}${n}</button>`).join('')}</div>` : ''; }).join(''), a => done(+a), only ? { exit: spigots } : {});
+  const w = $('win'), old = !w.hidden && w.dataset.only === String(!!only) && $('list').scrollTop; w.dataset.only = !!only; w.setAttribute('aria-label', 'Elements');
+  w.innerHTML = `<header><h3>${only ? 'Pour what?' : 'Elements'}</h3><i></i><button aria-label="Close">${I.x}</button></header><div id="list">` + GROUPS.map(([g, l]) => { const c = l.filter(([, e]) => !only || Sand.LOOSE.has(e)); return c.length ? `<h4>${g}</h4><div class="tiles">${c.map(([n, e]) => `<button class="cell${e === now ? ' on' : ''}" data-a="${e}">${swatch(e)}<span>${n}</span></button>`).join('')}</div>` : ''; }).join('') + '</div>';
+  w.hidden = false; $('mat').setAttribute('aria-expanded', !only); place(); $('list').scrollTop = old || 0; if (!old) { const on = w.querySelector('.cell.on'); if (on) $('list').scrollTop = Math.max(0, on.offsetTop - 60); }
+  w.querySelector('header button').onclick = () => { hide(); if (only) spigots(); }; $('list').onclick = e => { const t = e.target.closest('[data-a]'); if (t) done(+t.dataset.a); };
+  const h = w.querySelector('header'); let from = null;
+  h.onpointerdown = e => { if (e.target.closest('button')) return; try { h.setPointerCapture(e.pointerId); } catch (x) {} const r = w.getBoundingClientRect(); from = [e.clientX - r.left, e.clientY - r.top]; };
+  h.onpointermove = e => { if (!from) return; const [x, y, a, b] = room(); S.winX = a > x ? clamp((e.clientX - from[0] - x) / (a - x), 0, 1) : 0; S.winY = b > y ? clamp((e.clientY - from[1] - y) / (b - y), 0, 1) : 1; place(); };
+  h.onpointerup = h.onpointercancel = () => { if (from) keepSet(); from = null; };
 }
+// Where the window's corner may go: over the sand, clear of the clock. Its place is kept as a part of that, so it fits every screen.
+function room() { const c = getComputedStyle($('sheet')), w = $('win'), x = 8 + (parseFloat(c.paddingLeft) || 0), y = parseFloat(c.paddingTop) || 8; return [x, y, Math.max(x, innerWidth - (parseFloat(c.paddingRight) || 0) - 8 - w.offsetWidth), Math.max(y, pit.getBoundingClientRect().bottom - 8 - w.offsetHeight)]; }
+function place() { if ($('win').hidden) return; const [x, y, a, b] = room(); $('win').style.left = Math.round(x + (a - x) * S.winX) + 'px'; $('win').style.top = Math.round(y + (b - y) * S.winY) + 'px'; }
+function hide() { $('win').hidden = true; $('mat').setAttribute('aria-expanded', false); }
 function spigots() {
   pop('spigots', `<h3>Spigots</h3>${S.pours.map(([e, n], k) => `<div class="spig"><button data-a="e${k}">${swatch(e)}<span>${NAMES.get(e)}</span></button><div class="seg">${[0, 1, 2, 3, 4, 5].map(v => `<button data-a="n${k}${v}" class="${v === n ? 'on' : ''}" aria-pressed="${v === n}">${v || 'Off'}</button>`).join('')}</div></div>`).join('')}<div class="links"><button data-a="off">Turn all off</button><button data-a="reset">Reset</button></div>`, a => {
-    if (a[0] === 'e') return materials(S.pours[a[1]][0], true, e => { S.pours[a[1]][0] = e; shut(); pour(); keepSet(); spigots(); });
+    if (a[0] === 'e') return shut(), materials(S.pours[a[1]][0], true, e => { S.pours[a[1]][0] = e; hide(); pour(); keepSet(); spigots(); });
     if (a === 'off') S.pours.forEach(p => p[1] = 0); else if (a === 'reset') S.pours = POURS.map(p => [...p]); else S.pours[a[1]][1] = +a[2];
     pour(); keepSet(); spigots();
   });
@@ -185,12 +198,13 @@ function people() {
 const toggle = (a, icon, name, note, on) => `<button class="sw2" role="switch" aria-checked="${on}" data-a="${a}">${icon}<span>${name}<small>${note}</small></span><b class="tog"></b></button>`;
 const options = () => pop('opts', `<h3>Drawing</h3>${toggle('mirror', I.mirror, 'Symmetry', 'Mirror everything you draw from left to right', S.mirror)}${toggle('over', I.layers, 'Overwrite', 'When off, drawing only fills empty space', S.over)}`, (a, t) => { S[a] = !S[a]; t.setAttribute('aria-checked', S[a]); keepSet(); });
 const OPEN = {
-  mat: () => materials(S.mat, false, e => { shut(); choose(e); }),
+  mat: () => { const w = $('win'); if (!w.hidden && w.dataset.only === 'false') hide(); else materials(S.mat, false, choose); },
   pick: () => { picking = !picking; show(); if (picking) toast(I.pick, 'Tap a material in the picture', 3000); },
   brush: () => { if (S.tool !== 'brush') { S.tool = 'brush'; return show(); } pop('brush', `<h3>Brush</h3>${Object.entries(BRUSHES).map(([k, n]) => `<button class="opt${S.shape === k ? ' on' : ''}" data-a="${k}">${I[k]}${n}${S.shape === k ? `<em>${I.check}</em>` : ''}</button>`).join('')}`, a => { S.shape = a; shut(); show(); }); },
   line: () => { if (S.tool !== 'line') { S.tool = 'line'; return show(); } pop('line', `<h3>Shape</h3><div class="shapes">${Object.entries(SHAPES).map(([k, [n]]) => `<button data-a="${k}" class="${S.figure === k ? 'on' : ''}" aria-pressed="${S.figure === k}">${I['s-' + k]}${n}</button>`).join('')}</div>`, a => { S.figure = a; shut(); show(); }); }, opts: options, spigots, people,
   size: () => pop('size', `<h3>Size</h3>${[5, 4, 3, 2, 1, 0].map(k => `<button class="opt${S.size === k ? ' on' : ''}" data-a="${k}"><span class="dot"><b style="width:${4 + k * 3}px;height:${4 + k * 3}px"></b></span>${LABELS[k]}${S.size === k ? `<em>${I.check}</em>` : ''}</button>`).join('')}`, a => { S.size = +a; shut(); show(); }),
   pause: () => { paused = !paused; show(); }, undo,
+  floor: () => { Sand.setFloor(!Sand.floor); show(); toast(I.floor, Sand.floor ? 'Floor on: sand piles up' : 'Floor off: sand falls out', 2000); },
   trash: () => pop('trash', '<h3>Clear the canvas?</h3><button class="opt red" data-a="1">Clear</button>', () => { keep(); Sand.clear(); shut(); show(); }),
   flag: async () => { const c = await disk('readonly', s => s.get('checkpoint')).catch(() => null); pop('flag', `<h3>Checkpoint</h3><p>Remember this moment, and jump back to it as often as you like.</p><button class="opt" data-a="set">${I.flag}Set checkpoint</button><button class="opt" data-a="go" ${c ? '' : 'disabled'}>${I.undo}Go back to it</button>`, async a => {
     shut(); if (a === 'go') { keep(); Sand.load(c.world); show(); } else disk('readwrite', s => s.put({ id: 'checkpoint', world: Sand.save() })).then(() => toast(I.flag, 'Checkpoint set', 2000), noroom); }); },
@@ -198,7 +212,7 @@ const OPEN = {
 };
 for (const id in OPEN) $(id).onclick = () => { if (picking && id !== 'pick') picking = false; const open = anchor === $(id) && !$('pop').hidden; if (open) shut(); else OPEN[id](); };
 $('veil').onclick = shut;
-document.addEventListener('keydown', e => { if (e.key === 'Escape') shut(); if (e.key === ' ' && !e.target.closest('button,a,input')) { e.preventDefault(); OPEN.pause(); } if (e.key === 'z' && (e.metaKey || e.ctrlKey)) undo(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('pop').hidden && $('sheet').hidden) hide(); shut(); } if (e.key === ' ' && !e.target.closest('button,a,input')) { e.preventDefault(); OPEN.pause(); } if (e.key === 'z' && (e.metaKey || e.ctrlKey)) undo(); });
 
 /* ---- saved pictures and the checkpoint, on this phone only ---- */
 const disk = (mode, go) => new Promise((yes, no) => { const o = indexedDB.open('sand', 1); o.onupgradeneeded = () => o.result.createObjectStore('worlds', { keyPath: 'id' }); o.onerror = () => no(o.error); o.onsuccess = () => { const t = o.result.transaction('worlds', mode), r = go(t.objectStore('worlds')); t.oncomplete = () => { o.result.close(); yes(r.result); }; t.onabort = t.onerror = () => { o.result.close(); no(t.error); }; }; });
@@ -216,13 +230,13 @@ async function pictures() {
 function settings() {
   const tile = (c, i) => `<b class="tile" style="background:${c}">${i}</b>`, sw = (a, c, i, n, on) => `<button class="row" role="switch" aria-checked="${on}" data-a="${a}">${tile(c, i)}<span>${n}</span><b class="tog"></b></button>`;
   sheet('Settings', `<h3>Simulation</h3><div class="card"><div class="row">${tile('#4CC35A', I.speed)}<span>Speed</span><em id="rate">${S.speed} / s</em><button class="mini" data-a="speed" ${S.speed === 60 ? 'disabled' : ''}>Reset</button></div><div class="slide"><input type="range" id="speed" min="10" max="120" step="5" value="${S.speed}" aria-label="Speed"></div>
-    <div class="row">${tile('#3B8BF5', I.grid)}<span>Pixel size</span><div class="seg"><button data-a="fine" class="${S.chunky ? '' : 'on'}">Fine</button><button data-a="chunky" class="${S.chunky ? 'on' : ''}">Chunky</button></div></div>${sw('glow', '#F29A3F', I.sun, 'Glow', S.glow)}${sw('floor', '#8E7CF0', I.floor, 'Floor', Sand.floor)}</div>
-    <p class="note">Chunky pixels are twice as big and use less battery. Glow makes fire, lava and cryo light up what is around them. With the floor on, nothing falls out of the bottom.</p>
+    <div class="row">${tile('#3B8BF5', I.grid)}<span>Pixel size</span><div class="seg"><button data-a="fine" class="${S.chunky ? '' : 'on'}">Fine</button><button data-a="chunky" class="${S.chunky ? 'on' : ''}">Chunky</button></div></div>${sw('glow', '#F29A3F', I.sun, 'Glow', S.glow)}</div>
+    <p class="note">Chunky pixels are twice as big and use less battery. Glow makes fire, lava and cryo light up what is around them.</p>
     <div class="card"><button class="row" data-a="finds">${tile('#C44DEB', I.star)}<span>Discoveries</span><em>${Sand.found.size} of ${Sand.FINDS.length}</em>${I.chev}</button></div>
     <div class="card"><a class="row" href="/">${tile('#5C5C60', I.home)}<span>dorrance.me</span>${I.chev}</a><a class="row" href="https://github.com/joshdon/ProjectSand" target="_blank" rel="noopener">${tile('#5C5C60', I.info)}<span>Made with Project Sand<small>By Josh Don and Ben Don, GNU GPL 3</small></span>${I.chev}</a></div>`, (a, t) => {
     if (a === 'finds') return finds(); if (a === 'speed') { S.speed = 60; keepSet(); return settings(); }
     if (a === 'fine' || a === 'chunky') { const c = a === 'chunky'; if (c !== S.chunky) { rescale(c); } keepSet(); return settings(); }
-    if (a === 'glow') S.glow = !S.glow; if (a === 'floor') Sand.setFloor(!Sand.floor); if (t.hasAttribute('aria-checked')) t.setAttribute('aria-checked', a === 'glow' ? S.glow : Sand.floor); keepSet();
+    if (a === 'glow') S.glow = !S.glow; if (t.hasAttribute('aria-checked')) t.setAttribute('aria-checked', S.glow); keepSet();
   }, { mid: true, text: 'Done' });
   $('speed').oninput = e => { S.speed = +e.target.value; $('rate').textContent = S.speed + ' / s'; document.querySelector('[data-a=speed]').disabled = S.speed === 60; keepSet(); };
 }
@@ -249,5 +263,5 @@ addEventListener('pagehide', put);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { downs.clear(); stroke = pinch = null; Sand.letGo(); put(); if (fresh) location.reload(); } else if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {}); });
 if ('serviceWorker' in navigator) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) fresh = true; }); }   // a new version loads once the page is out of sight
 
-show(); fit(); get(); setZombieCount(S.zombies); new ResizeObserver(fit).observe(pit); requestAnimationFrame(t => { last = t; frame(t); });
+show(); fit(); get(); show(); setZombieCount(S.zombies); new ResizeObserver(fit).observe(pit); requestAnimationFrame(t => { last = t; frame(t); });
 if (!store('tip')) { store('tip', '1'); toast(I.plus, 'Pinch to zoom, then drag with two fingers', 6000); }

@@ -50,10 +50,10 @@ i.sw{width:22px;height:22px;border-radius:6px;flex:none;box-shadow:inset 0 0 0 1
 .ic.on{background:var(--ink);color:#000}.ic .up{width:12px;height:12px;stroke-width:3}
 .ic:disabled{color:var(--dim);cursor:default}
 .ic:active:not(:disabled),#mat:active,.cell:active{opacity:.6}
-@media (min-width:600px){#body .grid{grid-template-columns:repeat(auto-fill,minmax(136px,1fr))}#panel>div{gap:10px}.ic{min-width:50px}#size{min-width:60px}}
-@media (max-width:599px){#panel>div{gap:5px}#mat{padding:0 8px;gap:7px;font-size:16px;letter-spacing:-.01em}#mat>svg:last-child{display:none}.ic{min-width:40px}#size{min-width:46px;font-size:15px}.cell{padding:0 7px!important;gap:6px!important;font-size:13.5px!important;letter-spacing:-.01em}.cell i.sw{width:19px;height:19px}.cell svg{width:20px;height:20px}}
+@media (min-width:600px){#panel>div{gap:10px}.ic{min-width:50px}#size{min-width:60px}}
+@media (max-width:599px){#panel>div{gap:5px}#mat{padding:0 8px;gap:7px;font-size:16px;letter-spacing:-.01em}#mat>svg:last-child{display:none}.ic{min-width:40px}#size{min-width:46px;font-size:15px}#low .ic{min-width:38px}}
 @media (max-height:480px){#pop{max-height:calc(100% - 128px);overflow-y:auto;touch-action:pan-y}#pop::after{display:none}}
-@media (max-width:350px){.shapes button{font-size:10.5px!important;letter-spacing:-.03em!important}.ic{min-width:35px}#mat{padding:0 8px;gap:6px;font-size:15px}#size{min-width:40px}#panel>div{gap:4px}}
+@media (max-width:350px){.shapes button{font-size:10.5px!important;letter-spacing:-.03em!important}.ic{min-width:35px}#low .ic{min-width:32px}#mat{padding:0 8px;gap:6px;font-size:15px}#size{min-width:40px}#panel>div{gap:4px}}
 
 /* What opens from a button */
 #veil{position:fixed;inset:0;z-index:4}
@@ -76,15 +76,25 @@ i.sw{width:22px;height:22px;border-radius:6px;flex:none;box-shadow:inset 0 0 0 1
 [aria-checked=true] .tog{background:var(--green)}[aria-checked=true] .tog::after{left:21px}
 .count{display:flex;align-items:center;gap:8px}.count output{min-width:44px;text-align:center;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}.count button{width:52px;height:44px;border-radius:12px;background:var(--row);display:grid;place-items:center}
 
+/* The elements: a small window over the sand, moved by its top */
+#win{position:fixed;z-index:3;width:min(344px,calc(100vw - 16px - var(--band)));height:min(236px,calc(100vh - 160px));display:flex;flex-direction:column;background:rgba(28,28,29,.94);border-radius:18px;box-shadow:0 0 0 1px rgba(255,255,255,.12),0 8px 28px rgba(0,0,0,.6);overflow:hidden}
+#win header{display:flex;align-items:center;height:40px;flex:none;padding-left:14px;cursor:move;touch-action:none;position:relative}#win h3{font-size:15px;flex:1}
+#win header i{position:absolute;left:50%;top:7px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:#5E5E61}
+#win header button{width:48px;height:40px;display:grid;place-items:center;color:var(--soft)}#win header svg{width:19px;height:19px}
+#list{flex:1;overflow-y:auto;position:relative;padding:0 8px 8px;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}#list::-webkit-scrollbar{display:none}
+#list h4{margin:6px 4px 4px;font-size:12px;font-weight:500;color:var(--soft)}
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.cell{height:46px;border-radius:10px;background:rgba(255,255,255,.06);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:600;letter-spacing:-.02em;min-width:0;white-space:nowrap}
+.cell i.sw{width:20px;height:18px;border-radius:5px}.cell svg{width:18px;height:18px}.cell.on{background:#58585B;box-shadow:inset 0 0 0 1.5px #fff}
+@media (min-width:600px){#win{width:400px;height:min(262px,calc(100vh - 160px))}.cell{font-size:12.5px;height:48px}}
+@media (max-width:350px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
 /* What covers the page */
 #sheet{position:fixed;z-index:6;inset:0;background:#101010;display:flex;flex-direction:column;padding:calc(var(--top) + 8px) var(--band) 0 env(safe-area-inset-left,0px);animation:up .2s ease-out}
 #sheet header{display:flex;align-items:center;justify-content:space-between;padding:4px 14px 6px;gap:10px;flex:none}#sheet header h2{font-size:21px}
 #sheet header button{min-width:44px;height:44px;border-radius:22px;background:#2F2F31;display:flex;align-items:center;justify-content:center;font-weight:600;flex:none}#sheet header button.text{padding:0 18px}
 #body{overflow-y:auto;flex:1;padding:0 14px calc(20px + var(--low));touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}#body::-webkit-scrollbar{display:none}
 #body h3{font-size:14px;font-weight:500;color:var(--soft);margin:14px 2px 7px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:7px}
-.cell{display:flex;align-items:center;gap:9px;height:46px;border-radius:12px;background:#1F1F20;padding:0 10px;font-weight:600;min-width:0;white-space:nowrap;font-size:15.5px}
-.cell.on{box-shadow:inset 0 0 0 2px #fff}
 .card{background:var(--card);border-radius:20px;padding:0 14px;margin-top:12px}
 .row{display:flex;align-items:center;gap:12px;min-height:54px;width:100%}.row+.row,.row+.slide+.row{border-top:1px solid #353537}.row>span{flex:1;min-width:0}.row>em{font-style:normal;color:var(--soft)}
 .row small{display:block;color:var(--soft);font-size:13px;margin-top:1px}
@@ -94,7 +104,7 @@ i.sw{width:22px;height:22px;border-radius:6px;flex:none;box-shadow:inset 0 0 0 1
 input[type=range]{width:100%;height:44px;margin:0 0 6px;accent-color:var(--blue);touch-action:none;display:block}
 .pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:12px}.pic{background:var(--card);border-radius:14px;overflow:hidden}.pic>button:first-child{display:block;width:100%}.pic img{display:block;width:100%;height:110px;object-fit:cover;background:#000;image-rendering:pixelated}
 .pic div{display:flex;align-items:center;justify-content:space-between;padding-left:10px;font-size:13px;color:var(--soft)}.pic div button{height:44px;min-width:44px;padding:0 10px;display:grid;place-items:center}
-@media (min-width:640px) and (min-aspect-ratio:11/10){#sheet.mid{left:50%;right:auto;width:600px;transform:translateX(-50%);top:12px;border-radius:26px 26px 0 0;padding:8px 0 0;background:#19191A;animation:none}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+@media (min-width:640px) and (min-aspect-ratio:11/10){#sheet.mid{left:50%;right:auto;width:600px;transform:translateX(-50%);top:12px;border-radius:26px 26px 0 0;padding:8px 0 0;background:#19191A;animation:none}}
 
 #toast{position:fixed;z-index:7;top:calc(var(--top) + 10px);left:calc((100vw - var(--pb))/2);transform:translate(-50%,-90px);opacity:0;visibility:hidden;transition:transform .25s,opacity .25s,visibility .25s;display:flex;align-items:center;gap:10px;background:#1E1E1F;border-radius:20px;box-shadow:0 0 0 1px rgba(255,255,255,.1);padding:4px 4px 4px 14px;font-weight:600;font-size:15px;width:max-content;max-width:calc(100vw - var(--pb) - 16px)}
 #toast.on{transform:translate(-50%,0);opacity:1;visibility:visible}#toast button{width:40px;height:40px;display:grid;place-items:center;color:var(--soft)}
@@ -114,22 +124,22 @@ input[type=range]{width:100%;height:44px;margin:0 0 6px;accent-color:var(--blue)
     </div>
     <div id="low">
       <span class="pill"><button class="ic" id="pause" aria-label="Pause"></button><button class="ic" id="undo" aria-label="Undo"></button></span>
-      <span class="pill"><button class="ic" id="spigots" aria-label="Spigots"></button><button class="ic" id="people" aria-label="Zombies"></button></span>
+      <span class="pill"><button class="ic" id="spigots" aria-label="Spigots"></button><button class="ic" id="people" aria-label="Zombies"></button><button class="ic" id="floor" aria-label="Floor"></button></span>
       <span class="pill"><button class="ic" id="save" aria-label="Saved pictures"></button><button class="ic" id="flag" aria-label="Checkpoint"></button><button class="ic" id="trash" aria-label="Clear"></button></span>
       <span class="pill"><button class="ic" id="gear" aria-label="Settings"></button></span>
     </div>
   </nav>
 </div>
-<div id="veil" hidden></div><section id="pop" role="dialog" hidden></section><section id="sheet" role="dialog" hidden></section>
+<section id="win" role="dialog" hidden></section><div id="veil" hidden></div><section id="pop" role="dialog" hidden></section><section id="sheet" role="dialog" hidden></section>
 <div id="toast" role="status"></div>
-<script src="sim.js?v=4"></script>
-<script src="engine/util.js?v=4"></script>
-<script src="engine/elements.js?v=4"></script>
-<script src="engine/particles.js?v=4"></script>
-<script src="engine/matter.min.js?v=4"></script>
-<script src="engine/softBody.js?v=4"></script>
-<script src="engine/zombies.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="sim.js?v=5"></script>
+<script src="engine/util.js?v=5"></script>
+<script src="engine/elements.js?v=5"></script>
+<script src="engine/particles.js?v=5"></script>
+<script src="engine/matter.min.js?v=5"></script>
+<script src="engine/softBody.js?v=5"></script>
+<script src="engine/zombies.js?v=5"></script>
+<script src="app.js?v=5"></script>
 <script>/* An update that lands while the page loads can mix two versions: then load once more */
 try{if(document.getElementById("mat").innerHTML)sessionStorage.removeItem("sand.again");else if(!sessionStorage.getItem("sand.again")){sessionStorage.setItem("sand.again",1);location.reload()}}catch(e){}</script>
 </body>
