@@ -113,9 +113,11 @@ This is a static site of small phone apps. Cloudflare Pages (project `dorrance5`
 ## Sand
 
 - `sand/` is a falling sand game. It stands alone, with its own dark design, and uses nothing from `shared/` (the owner said on 2026-12-28 that it doesn't have to follow the other apps). The home page has a key for it.
-- `sim.js` has the materials and their rules, with no page code. `app.js` draws the world, takes the fingers and keeps the tray. The status strip rules (`--band`, `--top`) are copies in `index.html`; the sand itself may run under the clock on purpose.
-- The number of grains stays about the same on every screen (`fit()`), so opening the phone makes them bigger. The world is saved in localStorage (`sand.world`) when the page is hidden.
-- Unit tests: `node --test sand/test/*.test.js`. Browser checks: `NODE_PATH=<folder with playwright> node sand/test/flows.cjs [folder for screenshots]`. Icons: `node sand/test/icons.cjs`.
+- `engine/` holds three files of Project Sand (github.com/joshdon/ProjectSand) with no changes: the materials, the explosions and helpers. The owner asked for the open source version for the bulk of it, and for its look: fine grains, flat colors on black. Do not edit them; to update them, copy the new files. They are under the GNU GPL version 3, so all of `sand/` is: keep `LICENSE`, `README.md` and the notices.
+- `sim.js` has the world around the engine: its size, the game loop, the spouts, the floor, saving, and our own Rocket and Cloner. `app.js` draws it, takes the fingers and keeps the tray. A grain's color is also its material, so the colors can't be changed on their own.
+- The status strip rules (`--band`, `--top`) are copies in `index.html`; the sand itself may run under the clock on purpose. A quick tap on a spout fills it with the picked material.
+- The number of grains stays about the same on every screen (`fit()`), so opening the phone makes them bigger. The world is saved in localStorage (`sand.world`) when the page is hidden. Saved pictures hold the materials' numbers: add new ones at the end.
+- Unit tests: `node --test sand/test/*.test.js`. Browser checks: `NODE_PATH=<folder with playwright> node sand/test/flows.cjs [folder for screenshots]`. The icons are kept as they are.
 - Increase `CACHE` in `sand/sw.js` after any change in `sand/`. Files are served only from the cache. A new version loads by itself once the page is out of sight.
 
 ## Accounts and the API Worker

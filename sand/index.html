@@ -13,6 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <title>Sand</title>
+<!-- The materials come from Project Sand by Josh Don, https://github.com/joshdon/ProjectSand. GNU GPL version 3 or later: see LICENSE and README.md. -->
 <style>
 :root{--night:#1B1420;--tray:#2A2030;--key:#3A2D42;--ink:#F6E9DA;--soft:#BFAEBB;--lit:#F2B45E;color-scheme:dark;
   /* What the phone covers, as in chess/style.css: --band on the right, --top at the top edge */
@@ -25,37 +26,42 @@ html,body{height:100%;margin:0}
 @media (display-mode:standalone){html{height:auto;min-height:min(100lvh,calc(100% + env(safe-area-inset-top)))}body{height:100vh}}
 body{background:var(--night);color:var(--ink);overflow:hidden;font:600 13px/1 "Avenir Next Condensed","Avenir Next","Roboto Condensed",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
 #app{position:fixed;inset:0;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr)}
-#pit{position:relative;overflow:hidden;cursor:crosshair;touch-action:none}
-#pit canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+#pit{background:#000;position:relative;overflow:hidden;cursor:crosshair;touch-action:none}
+#pit canvas{position:absolute;left:0;top:0;pointer-events:none}
 #view{image-rendering:pixelated}
-#glow{mix-blend-mode:screen}
-#tray{background:var(--tray);padding:8px calc(6px + var(--band)) calc(6px + env(safe-area-inset-bottom,0px)) calc(6px + env(safe-area-inset-left,0px));display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-button,#tray a{font:inherit;color:var(--soft);background:none;border:0;border-radius:9px;margin:0;padding:3px;min-width:0;height:45px;cursor:pointer;text-decoration:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;white-space:nowrap;touch-action:none}
-.mat canvas{width:100%;flex:1;min-height:0;border-radius:6px;image-rendering:pixelated}
+#tray{background:var(--tray);padding:8px calc(6px + var(--band)) calc(6px + env(safe-area-inset-bottom,0px)) calc(6px + env(safe-area-inset-left,0px));display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+#tools{grid-column:1/-1;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+button,#tray a{font:inherit;color:var(--soft);background:none;border:0;border-radius:9px;margin:0;padding:3px 2px;min-width:0;height:41px;cursor:pointer;text-decoration:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;white-space:nowrap;touch-action:none}
+.mat i{width:100%;flex:1;min-height:0;border-radius:5px}.mat .none{background:repeating-linear-gradient(135deg,#000 0 5px,#6B5A73 5px 8px)}
 .mat[aria-pressed=true]{background:var(--ink);color:var(--night)}
-#tray .tool{background:var(--key);color:var(--ink);justify-content:center;height:40px;gap:6px}
+#tray .tool{background:var(--key);color:var(--ink);justify-content:center;height:38px;gap:5px}
 .tool i{display:block;width:16px;height:4px;border-radius:2px;background:#6B5A73}
 .tool[aria-pressed=true] i{background:var(--lit)}
 .tool:disabled{opacity:.4;cursor:default}
 button:active,#tray a:active{transform:scale(.95)}
 :focus{outline:none}:focus-visible{outline:3px solid var(--lit);outline-offset:1px}
 #size{display:grid;place-items:center;height:14px}#size b{border-radius:50%;background:var(--ink)}
-@media (max-width:350px){body{font-size:11.5px}button,#tray a{padding:3px 1px}}
+@media (max-width:599px){body{font-size:11.5px;letter-spacing:-.02em}}
+@media (max-width:350px){body{font-size:9px}button,#tray a{padding:3px 1px}}
 /* Wider than tall: the tray stands on the right */
 @media (min-width:640px) and (min-aspect-ratio:11/10){
   #app{grid-template:minmax(0,1fr)/minmax(0,1fr) auto}
-  #tray{width:calc(222px + var(--band));padding-top:12px;grid-template-columns:repeat(3,minmax(0,1fr));align-content:center;gap:5px;overflow:hidden}
-  button,#tray .mat{height:min(52px,8.2vh)}
+  #tray{width:calc(252px + var(--band));padding-top:12px;grid-template-columns:repeat(4,minmax(0,1fr));align-content:center;gap:5px;overflow:hidden}
+  button,#tray .mat{height:min(52px,8.4vh)}
+  #tools{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:4px}#home{grid-column:span 2}
 }
-@media (min-width:640px) and (min-aspect-ratio:11/10) and (max-height:480px){#tray{width:calc(290px + var(--band) + env(safe-area-inset-right,0px));padding-right:calc(6px + max(var(--band),env(safe-area-inset-right,0px)));grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}button,#tray .mat,#tray .tool{height:min(48px,13.5vh)}}
-@media (min-width:640px) and (max-aspect-ratio:11/10){button,#tray .mat{height:52px}body{font-size:15px}}
+@media (min-width:640px) and (min-aspect-ratio:11/10) and (max-height:480px){#tray{width:calc(350px + var(--band) + env(safe-area-inset-right,0px));padding-right:calc(6px + max(var(--band),env(safe-area-inset-right,0px)));grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}button,#tray .mat,#tray .tool{height:min(48px,13.5vh)}#tools{grid-template-columns:repeat(7,minmax(0,1fr))}#home{grid-column:auto}body{font-size:10px}}
+@media (min-width:640px) and (max-aspect-ratio:11/10){button,#tray .mat{height:48px}body{font-size:15px}}
 </style>
 </head>
 <body>
 <div id="app">
-  <main id="pit" aria-label="Sand. Draw here with the picked material."><canvas id="view"></canvas><canvas id="glow"></canvas></main>
+  <main id="pit" aria-label="Sand. Draw here with the picked material."><canvas id="view"></canvas></main>
   <nav id="tray" aria-label="Materials and tools"></nav>
 </div>
+<script src="engine/util.js"></script>
+<script src="engine/elements.js"></script>
+<script src="engine/particles.js"></script>
 <script src="sim.js"></script>
 <script src="app.js"></script>
 </body>
