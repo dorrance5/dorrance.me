@@ -102,6 +102,8 @@ i.sw{width:22px;height:22px;border-radius:6px;flex:none;box-shadow:inset 0 0 0 1
 .row .mini{background:#3E3E41;border-radius:14px;padding:4px 12px;font-size:15px}.row .mini:disabled{color:var(--dim)}
 .note{color:var(--soft);font-size:13px;margin:8px 14px}
 input[type=range]{width:100%;height:44px;margin:0 0 6px;accent-color:var(--blue);touch-action:none;display:block}
+.seg.wide{margin-bottom:12px}.seg.wide button{flex:1}
+.row img{width:112px;height:76px;object-fit:contain;background:#000;border-radius:8px;margin:8px 0;flex:none}.load{background:#3D8BF2;border-radius:17px;height:34px;padding:0 16px;display:grid;place-items:center;font-weight:600;font-size:15px}
 .pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:12px}.pic{background:var(--card);border-radius:14px;overflow:hidden}.pic>button:first-child{display:block;width:100%}.pic img{display:block;width:100%;height:110px;object-fit:cover;background:#000;image-rendering:pixelated}
 .pic div{display:flex;align-items:center;justify-content:space-between;padding-left:10px;font-size:13px;color:var(--soft)}.pic div button{height:44px;min-width:44px;padding:0 10px;display:grid;place-items:center}
 @media (min-width:640px) and (min-aspect-ratio:11/10){#sheet.mid{left:50%;right:auto;width:600px;transform:translateX(-50%);top:12px;border-radius:26px 26px 0 0;padding:8px 0 0;background:#19191A;animation:none}}
@@ -125,23 +127,24 @@ input[type=range]{width:100%;height:44px;margin:0 0 6px;accent-color:var(--blue)
     <div id="low">
       <span class="pill"><button class="ic" id="pause" aria-label="Pause"></button><button class="ic" id="undo" aria-label="Undo"></button></span>
       <span class="pill"><button class="ic" id="spigots" aria-label="Spigots"></button><button class="ic" id="people" aria-label="Zombies"></button><button class="ic" id="floor" aria-label="Floor"></button></span>
-      <span class="pill"><button class="ic" id="save" aria-label="Saved pictures"></button><button class="ic" id="flag" aria-label="Checkpoint"></button><button class="ic" id="trash" aria-label="Clear"></button></span>
+      <span class="pill"><button class="ic" id="save" aria-label="Scenes"></button><button class="ic" id="flag" aria-label="Checkpoint"></button><button class="ic" id="trash" aria-label="Clear"></button></span>
       <span class="pill"><button class="ic" id="gear" aria-label="Settings"></button></span>
     </div>
   </nav>
 </div>
 <section id="win" role="dialog" hidden></section><div id="veil" hidden></div><section id="pop" role="dialog" hidden></section><section id="sheet" role="dialog" hidden></section>
 <div id="toast" role="status"></div>
-<script src="sim.js?v=6"></script>
-<script src="engine/util.js?v=6"></script>
-<script src="engine/elements.js?v=6"></script>
-<script src="engine/particles.js?v=6"></script>
-<script src="engine/matter.min.js?v=6"></script>
-<script src="engine/softBody.js?v=6"></script>
-<script src="engine/zombies.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="sim.js?v=7"></script>
+<script src="engine/util.js?v=7"></script>
+<script src="engine/elements.js?v=7"></script>
+<script src="engine/particles.js?v=7"></script>
+<script src="engine/matter.min.js?v=7"></script>
+<script src="engine/softBody.js?v=7"></script>
+<script src="engine/zombies.js?v=7"></script>
+<script src="scenes.js?v=7"></script>
+<script src="app.js?v=7"></script>
 <script>/* While an update is published, the page can get an older script than its own. Then fetch them all afresh and load once more. */
-(function(){var ok=false;try{ok=VERSION===6&&!!document.getElementById("mat").innerHTML}catch(e){}
+(function(){var ok=false;try{ok=VERSION===7&&!!document.getElementById("mat").innerHTML}catch(e){}
 try{if(ok)return sessionStorage.removeItem("sand.again");var n=+sessionStorage.getItem("sand.again");if(n>3)return;sessionStorage.setItem("sand.again",n+1)}catch(e){return}
 setTimeout(function(){Promise.all([].map.call(document.querySelectorAll("script[src]"),function(s){return fetch(s.src,{cache:"reload"})})).then(function(){location.reload()},function(){})},n?5000:300)})()</script>
 </body>

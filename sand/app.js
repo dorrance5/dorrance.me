@@ -1,6 +1,6 @@
 // The page: draws the world, takes the fingers, and has the panel with everything that opens from it. The world is in sim.js,
 // the materials and zombies in engine/ (see README.md). Free software under the GNU General Public License, version 3 or later. See LICENSE.
-const VERSION = 6;   // the same as CACHE in sw.js; index.html checks it
+const VERSION = 7;   // the same as CACHE in sw.js; index.html checks it
 startSand();
 const $ = id => document.getElementById(id), pit = $('pit'), view = $('view'), glow = $('glow'), ink = view.getContext('2d', { alpha: false }), shine = glow.getContext('2d');
 const css = e => `rgb(${e & 255},${e >> 8 & 255},${e >> 16 & 255})`, HAND = -1;
@@ -161,8 +161,8 @@ function show() {
   if ($('win').dataset.only === 'false') for (const b of $('win').querySelectorAll('.cell')) { b.classList.toggle('on', +b.dataset.a === S.mat); b.setAttribute('aria-pressed', +b.dataset.a === S.mat); }
   set('spigots', I.tap); set('people', I.man); set('floor', I.floor); $('floor').classList.toggle('on', Sand.floor); $('floor').setAttribute('aria-pressed', Sand.floor); set('save', I.save); set('flag', I.flag); set('trash', I.trash); set('gear', I.gear); keepSet();
 }
-function keep() { back.push(Sand.save()); if (back.length > 12) back.shift(); $('undo').disabled = false; }
-function undo() { const o = back.pop(); if (o) Sand.load(o); show(); }
+function keep(all) { const o = Sand.save(); if (all) o.set = around(); back.push(o); if (back.length > 12) back.shift(); $('undo').disabled = false; }
+function undo() { const o = back.pop(); if (o) { Sand.load(o); if (o.set) arrange(o.set); } show(); }
 
 /* ---- what opens from a button ---- */
 let anchor = null;
@@ -226,13 +226,32 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('pop
 /* ---- saved pictures and the checkpoint, on this phone only ---- */
 const disk = (mode, go) => new Promise((yes, no) => { const o = indexedDB.open('sand', 1); o.onupgradeneeded = () => o.result.createObjectStore('worlds', { keyPath: 'id' }); o.onerror = () => no(o.error); o.onsuccess = () => { const t = o.result.transaction('worlds', mode), r = go(t.objectStore('worlds')); t.oncomplete = () => { o.result.close(); yes(r.result); }; t.onabort = t.onerror = () => { o.result.close(); no(t.error); }; }; });
 const noroom = () => toast(I.info, 'It could not be saved', 3000);
+let shelf = 'mine', thumbs = {};
 async function pictures() {
+  const tabs = `<div class="seg wide">${[['mine', 'My scenes'], ['samples', 'Samples']].map(([k, n]) => `<button data-a="${k}" class="${shelf === k ? 'on' : ''}" aria-pressed="${shelf === k}">${n}</button>`).join('')}</div>`;
+  if (shelf === 'samples') return sheet('Scenes', `${tabs}<div class="card">${SAMPLES.map((s, k) => `<button class="row" data-a="${k}"><img alt="" src="${thumb(s)}"><span>${s.name}</span><b class="load">Load</b></button>`).join('')}</div>`, a => { if (a === 'mine') { shelf = a; return pictures(); } if (a !== 'samples') { shut(); sample(SAMPLES[+a]); } });
   const l = (await disk('readonly', s => s.getAll()).catch(() => [])).filter(p => p.id !== 'checkpoint').sort((a, b) => b.id - a.id);
-  sheet('Saved pictures', `<button class="opt" data-a="new">${I.save}Save this picture</button>${l.length ? `<div class="pics">${l.map(p => { const d = new Date(p.id); return `<div class="pic"><button data-a="o${p.id}" aria-label="Open the picture of ${d.toLocaleString()}"><img alt="" src="${p.thumb}"></button><div>${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}<button data-a="d${p.id}" aria-label="Delete">${I.trash}</button></div></div>`; }).join('')}</div>` : '<p class="note">Nothing saved yet. Pictures stay on this device.</p>'}`, async (a, t) => {
-    if (a === 'new') { const c = document.createElement('canvas'), k = 280 / width; c.width = 280; c.height = Math.round(height * k); c.getContext('2d').drawImage(view, 0, 0, c.width, c.height); await disk('readwrite', s => s.put({ id: Date.now(), thumb: c.toDataURL('image/png'), world: Sand.save() })).catch(noroom); return pictures(); }
-    const p = l.find(p => p.id === +a.slice(1)); if (a[0] === 'o') { keep(); Sand.load(p.world); shut(); show(); }
+  sheet('Scenes', `${tabs}<button class="opt" data-a="new">${I.save}Save this scene</button>${l.length ? `<div class="pics">${l.map(p => { const d = new Date(p.id); return `<div class="pic"><button data-a="o${p.id}" aria-label="Open the scene of ${d.toLocaleString()}"><img alt="" src="${p.thumb}"></button><div>${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}<button data-a="d${p.id}" aria-label="Delete">${I.trash}</button></div></div>`; }).join('')}</div>` : '<p class="note">Nothing saved yet. Scenes stay on this device.</p>'}`, async (a, t) => {
+    if (a === 'samples' || a === 'mine') { shelf = a; return pictures(); }
+    if (a === 'new') { const c = document.createElement('canvas'), k = 280 / width; c.width = 280; c.height = Math.round(height * k); c.getContext('2d').drawImage(view, 0, 0, c.width, c.height); await disk('readwrite', s => s.put({ id: Date.now(), thumb: c.toDataURL('image/png'), world: Sand.save(), set: around() })).catch(noroom); return pictures(); }
+    const p = l.find(p => p.id === +a.slice(1)); if (a[0] === 'o') { keep(true); Sand.load(p.world); if (p.set) arrange(p.set); shut(); show(); }
     else if (t.dataset.sure) { await disk('readwrite', s => s.delete(p.id)).catch(noroom); pictures(); } else { t.dataset.sure = 1; t.textContent = 'Delete?'; t.style.color = '#FF7A70'; }
   });
+}
+// The spigots and the number of zombies belong to a scene too
+const around = () => ({ pours: S.pours.map(([e, n]) => [Sand.num(e), n]), zombies: zombies.length });
+function arrange(o) { S.pours = o.pours.map(([e, n]) => [Sand.ALL[e], n]); pour(); Sand.letGo(); S.zombies = o.zombies; setZombieCount(o.zombies); keepSet(); }
+function sample(s) {
+  const d = sketch(width, height - 1); s.draw(d); keep(true); Sand.clear(); Sand.setFloor(true); gameImagedata32.set(d.px); Sand.letGo(); setZombieCount(0); arrange({ pours: s.pours.map(([e, n]) => [Sand.num(e), n]), zombies: d.zombies.length });
+  d.zombies.forEach(([x, y], k) => { const c = zombies[k].compositeBody, p = c.bodies[0].position; Matter.Composite.translate(c, { x: clamp(x, 14, width - 14) - p.x, y: y - p.y }); }); zoom(1, 0, 0); show();
+}
+// A small picture of a sample: the same drawing, shrunk so that thin lines stay
+function thumb(s) {
+  const at = s.name + width + 'x' + height; if (thumbs[at]) return thumbs[at]; const d = sketch(width, height - 1); s.draw(d);
+  for (const [x, y] of d.zombies) { d.blob(x, y, 5, ZOMBIE); d.blob(x, y, 2, BACKGROUND); const p = (a, b) => [(x + a) / d.w, (y + b) / d.h]; d.line([p(0, 5), p(0, 18), p(-5, 30)], ZOMBIE, 1); d.line([p(0, 18), p(5, 30)], ZOMBIE, 1); d.line([p(-6, 16), p(0, 8), p(6, 16)], ZOMBIE, 1); }
+  const c = document.createElement('canvas'), k = Math.max(1, d.h / 150), g = c.getContext('2d'); c.width = Math.floor(d.w / k); c.height = Math.floor(d.h / k); const im = g.createImageData(c.width, c.height), o = new Uint32Array(im.data.buffer);
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) { let e = BACKGROUND; for (let b = Math.floor(y * k); b < (y + 1) * k && e === BACKGROUND; b++) for (let a = Math.floor(x * k); a < (x + 1) * k && e === BACKGROUND; a++) if (a < d.w && b < d.h) e = d.px[b * d.w + a]; o[y * c.width + x] = e; }
+  g.putImageData(im, 0, 0); return thumbs[at] = c.toDataURL('image/png');
 }
 
 /* ---- settings and discoveries ---- */

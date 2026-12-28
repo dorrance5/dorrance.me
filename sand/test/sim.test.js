@@ -2,7 +2,7 @@ const test = require('node:test'), assert = require('node:assert'), fs = require
 // The engine draws its explosions on a canvas. Here that canvas is always black; test/flows.cjs checks the real ones.
 const box = () => {
   const c = { width: 1, height: 1 }, g = new Proxy({ getImageData: (x, y, w, h) => ({ data: { buffer: new Uint32Array(w * h).fill(0xff000000).buffer } }) }, { get: (o, k) => o[k] || (() => {}), set: () => true }); c.getContext = () => g;
-  return new Function('document', ['sim.js', ...['util', 'elements', 'particles', 'matter.min', 'softBody', 'zombies'].map(f => `engine/${f}.js`)].map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n') + `;startSand(); Sand.watch();
+  return new Function('document', ['sim.js', ...['util', 'elements', 'particles', 'matter.min', 'softBody', 'zombies'].map(f => `engine/${f}.js`), 'scenes.js'].map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n') + `;startSand(); Sand.watch();
     const fill = (a, b, c, d, e) => { for (let y = b; y <= d; y++) for (let x = a; x <= c; x++) gameImagedata32[y * width + x] = e; }, count = e => { let n = 0; for (let i = 0; i < MAX_Y_IDX * width; i++) n += gameImagedata32[i] === e; return n; }, run = n => { while (n--) Sand.tick(); }, at = (x, y) => gameImagedata32[y * width + x];
     const start = (w, h, floor = true) => { Sand.setSize(w, h + 1); Sand.setFloor(floor); Sand.spouts = []; };
     return s => eval(s);`)({ createElement: () => c });
@@ -35,7 +35,7 @@ test('every brush draws inside its size, and overwrite off fills only empty spac
   go("start(40, 40); fill(0, 0, 39, 39, SAND); fill(20, 20, 21, 21, BACKGROUND); Sand.paint(20, 20, 16, WALL, 'square', false)"); assert.equal(go('count(WALL)'), 4); go("Sand.paint(20, 20, 16, BACKGROUND, 'square', false)"); assert.equal(go('count(WALL)'), 0);
 });
 test('the scripts carry the version of the cache, so a browser never pairs the page with old ones', () => {
-  const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), v = read('sw.js').match(/sand-v(\d+)/)[1], l = [...read('index.html').matchAll(/<script src="([^"?]+)(?:\?v=(\d+))?"/g)]; assert.equal(l.length, 8); assert.ok(read('app.js').includes(`VERSION = ${v};`) && read('index.html').includes(`VERSION===${v}&&`)); for (const [, f, n] of l) { assert.equal(n, v, f); assert.ok(read('sw.js').includes(`'./${f}'`), f); }
+  const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), v = read('sw.js').match(/sand-v(\d+)/)[1], l = [...read('index.html').matchAll(/<script src="([^"?]+)(?:\?v=(\d+))?"/g)]; assert.equal(l.length, 9); assert.ok(read('app.js').includes(`VERSION = ${v};`) && read('index.html').includes(`VERSION===${v}&&`)); for (const [, f, n] of l) { assert.equal(n, v, f); assert.ok(read('sw.js').includes(`'./${f}'`), f); }
 });
 test('fire, acid, blasts and hard throws take a zombie\'s health, water puts it out, rest heals it', () => {
   const b = box(), one = "Sand.clear(); setZombieCount(0); setZombieCount(1); start(120, 120); globalThis.z = zombies[0]; Sand.animate(1);"; b(one); assert.equal(b('z.health'), 100); b('for (let k = 0; k < 300; k++) Sand.animate(1)'); assert.equal(b('z.health'), 100, 'walking about is safe');
@@ -43,4 +43,9 @@ test('fire, acid, blasts and hard throws take a zombie\'s health, water puts it 
   b(one + "z.state = ZOMBIE_STATE_BURNING; Sand.animate(1); fill(0, 0, 119, 119, WATER); for (let k = 0; k < 40; k++) Sand.animate(1)"); assert.ok(b('z.state !== ZOMBIE_STATE_BURNING && zombies[0] === z && z.health > 80'));
   b(one + 'fill(0, 0, 119, 119, ACID); for (let k = 0; k < 20; k++) Sand.animate(1)'); assert.ok(b('z.health') < 95 || b('zombies[0] !== z')); b('Sand.clear(); globalThis.y = zombies[0]; y.health = 50; for (let k = 0; k < 600; k++) Sand.animate(1)'); assert.ok(b('y.health') > 60, 'rest heals');
   b(one + "particles.addActiveParticle(C4_PARTICLE, z.compositeBody.bodies[0].position.x | 0, z.compositeBody.bodies[0].position.y | 0, 500)"); assert.ok(b('z.health') < 100); b(one + 'for (const p of z.compositeBody.bodies) Matter.Body.setVelocity(p, { x: 40, y: 0 }); for (let k = 0; k < 30; k++) Sand.animate(1)'); assert.ok(b('z.health < 100 || zombies[0] !== z'), 'thrown at the wall');
+});
+test('every sample scene fits every screen and is alive', () => {
+  for (const [w, h] of [[382, 392], [505, 297], [330, 455], [165, 228]]) for (let k = 0; k < go('SAMPLES.length'); k++) {
+    const n = go(`SAMPLES[${k}].name`); go(`globalThis.d = sketch(${w}, ${h}); SAMPLES[${k}].draw(d)`); assert.ok(go('d.px.every(e => Sand.ALL.includes(e))'), n); const full = go('d.px.reduce((n, e) => n + (e !== BACKGROUND), 0)') / w / h; assert.ok(full > .01, n + full); assert.ok(go('d.zombies.every(([x, y]) => x >= 0 && y >= 0 && x < d.w && y < d.h)'), n);
+  }
 });
