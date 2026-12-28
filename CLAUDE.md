@@ -112,7 +112,7 @@ This is a static site of small phone apps. Cloudflare Pages (project `dorrance5`
 
 ## Sand
 
-- `sand/` is a falling sand game. It stands alone, with its own dark design, and uses nothing from `shared/` (the owner said on 2026-12-28 that it doesn't have to follow the other apps).
+- `sand/` is a falling sand game. It stands alone, with its own dark design, and uses nothing from `shared/` (the owner said on 2026-12-28 that it doesn't have to follow the other apps). The home page has a key for it.
 - `sim.js` has the materials and their rules, with no page code. `app.js` draws the world, takes the fingers and keeps the tray. The status strip rules (`--band`, `--top`) are copies in `index.html`; the sand itself may run under the clock on purpose.
 - The number of grains stays about the same on every screen (`fit()`), so opening the phone makes them bigger. The world is saved in localStorage (`sand.world`) when the page is hidden.
 - Unit tests: `node --test sand/test/*.test.js`. Browser checks: `NODE_PATH=<folder with playwright> node sand/test/flows.cjs [folder for screenshots]`. Icons: `node sand/test/icons.cjs`.

@@ -151,7 +151,7 @@ const check = (name, ok, info) => { results.push({ name, ok: !!ok }); console.lo
   swBump = null;
 
   // A first visit to an app or Recipes while the home page's worker is in charge: its own worker takes over quietly
-  for (const app of ['calculator', 'counter', 'converter', 'triangle', 'tvmount', 'roadtrip', 'parking', 'recipes', 'chess']) {
+  for (const app of ['calculator', 'counter', 'converter', 'triangle', 'tvmount', 'roadtrip', 'parking', 'recipes', 'chess', 'sand']) {
     await p.goto(base + app + '/');
     await p.waitForFunction(a => (navigator.serviceWorker.controller?.scriptURL || '').endsWith(`/${a}/sw.js`), app, { timeout: 8000 }).catch(() => {});
     await p.waitForTimeout(400);
