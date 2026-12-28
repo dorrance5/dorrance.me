@@ -1,6 +1,7 @@
 /*
  * The world around Project Sand's engine (engine/*.js, unchanged): its size, the game loop, the spouts, the floor,
- * saving, and two materials of our own, the rocket and the cloner. No page code.
+ * saving, the zombies' ground and the hand that drags them, the discoveries, and two materials of our own, the rocket
+ * and the cloner. No page code. Loaded before the engine, which reads the names below as it starts.
  *
  * The game loop and the spouts come from Project Sand, Copyright (C) 2020, Josh Don, and were changed on 2026-12-28.
  * Free software under the GNU General Public License, version 3 or later. No warranty. See LICENSE.
@@ -11,7 +12,8 @@ let width = 1, height = 1, MAX_X_IDX = 0, MAX_Y_IDX = 0, MAX_IDX = 0;
 let gameImagedata32 = new Uint32Array(1);   // one color for each grain; the color is also what it is
 const MAX_NUM_PARTICLES = 1000;
 
-/* Loaded after the engine, so that its materials keep their numbers */
+function drawZombieCount() {}   // the engine calls this for its own menu
+
 let Sand;
 function startSand() {
   initElements(); initParticles();
@@ -19,27 +21,78 @@ function startSand() {
   const ALL = [...elements, ROCKET, CLONER], ACT = [...elementActions, ROCKET_ACTION, CLONER_ACTION];
   const num = e => ((e & 0x30000) >>> 12) + ((e & 0x300) >>> 6) + (e & 3);
   const LOOSE = new Set([SAND, WATER, SALT, SALT_WATER, OIL, LAVA, ACID, CRYO, NITRO, GUNPOWDER, NAPALM, THERMITE, METHANE, CONCRETE, SOIL, MYSTERY, ROCKET, POLLEN, STEAM]);
+  const ZOMBIES = [ZOMBIE, ZOMBIE_WET, ZOMBIE_BURNING, ZOMBIE_FROZEN];
   const COLORS = ['#FF4F8B', '#FFD23F', '#4CC9F0', '#B388FF', '#7CF07C', '#FFFFFF'];
-  let copies = new Uint32Array(1), floor = false;
+  let copies = new Uint32Array(1), floor = false, ground = [], held = null;
   const flying = [];   // rockets and their sparks: { x, y, vx, vy, life, color, rocket }
 
   function setSize(w, h) {
+    const dx = Math.floor((w - width) / 2), dy = h - height;
     width = w; height = h; MAX_X_IDX = w - 1; MAX_Y_IDX = h - 1; MAX_IDX = w * h - 1;
     gameImagedata32 = new Uint32Array(w * h).fill(BACKGROUND); copies = new Uint32Array(w * h);
-    particles.inactivateAll(); offscreenParticleCanvas.width = w; offscreenParticleCanvas.height = h; flying.length = 0;
+    particles.inactivateAll(); offscreenParticleCanvas.width = w; offscreenParticleCanvas.height = h; flying.length = 0; softBodyCanvas.width = w; softBodyCanvas.height = h;
+    // four walls around the zombies, as in Project Sand's initSoftBody
+    const wall = (x, y, a, b) => Matter.Bodies.rectangle(x, y, a, b, { isStatic: true }); letGo();
+    Matter.Composite.remove(softBodyEngine.world, ground); ground = [wall(w / 2, -30, w * 1.2, 60), wall(w / 2, h + 29, w * 1.2, 60), wall(-30, h / 2, 60, h * 1.2), wall(w + 30, h / 2, 60, h * 1.2)]; Matter.Composite.add(softBodyEngine.world, ground);
+    for (const z of zombies) { const p = z.compositeBody.bodies[0].position; Matter.Composite.translate(z.compositeBody, { x: clamp(p.x + dx, 20, w - 20) - p.x, y: clamp(p.y + dy, 20, h - 50) - p.y }); }
   }
   function setFloor(on) { floor = on; gameImagedata32.fill(on ? WALL : BACKGROUND, MAX_Y_IDX * width); }
+
+  /* ---- the hand: it holds the nearest zombie by the part you touched ---- */
+  softBodyEngine.gravity.scale = 0.0002;
+  function grab(x, y, reach) {
+    letGo(); let best = null, near = reach;
+    for (const z of zombies) for (const b of z.compositeBody.bodies) { const d = distance(b.position.x, b.position.y, x, y); if (d < near) { near = d; best = b; } }
+    if (!best) return false;
+    held = Matter.Constraint.create({ pointA: { x, y }, bodyB: best, stiffness: .2, length: .01 }); Matter.Composite.add(softBodyEngine.world, held);
+    softBodyMouseConstraint = { body: best }; softBodyDragStart = Date.now(); softBodyFreeDrag = false; return true;
+  }
+  function drag(x, y) { if (held) { held.pointA.x = x; held.pointA.y = y; } }
+  function letGo() { if (held) Matter.Composite.remove(softBodyEngine.world, held); held = null; softBodyDragStart = 0; softBodyMouseConstraint = null; }
+  function animate(ticks) {
+    softBodyAnimate(ticks * 12); softBodyRender();
+    for (const z of zombies) if (z.state) find(['', 'zfire', 'zwet', 'zice'][z.state]);
+  }
+
+  /* ---- discoveries: what the materials do to each other, noticed the first time ---- */
+  const FINDS = [['brine', 'Salt water', 'Pour salt into water'], ['grow', 'Growing', 'Give a plant water'], ['steam', 'Steam', 'Boil some water'], ['rock', 'Lava rock', 'Cool lava down with water'], ['spray', 'Lava spray', 'Pour oil next to lava'],
+    ['wildfire', 'Wildfire', 'Set fire to a plant'], ['slick', 'Oil fire', 'Set fire to oil'], ['fuse', 'Lit fuse', 'Set fire to a fuse'], ['drip', 'Dripping wax', 'Hold fire to wax'], ['thaw', 'Salted ice', 'Put salt on ice'],
+    ['chill', 'Deep freeze', 'Let cryo touch something'], ['quench', 'Frozen lava', 'Pour cryo on lava'], ['gas', 'Natural gas', 'Leave oil on lava rock'], ['set', 'Set concrete', 'Leave concrete alone for a while'], ['mud', 'Wet soil', 'Water some soil'],
+    ['tree', 'A tree', 'Keep the soil wet, and wait'], ['pollen', 'Pollen', 'Look closely at the leaves'], ['charged', 'Charged nitro', 'Mix nitro into soil'], ['column', 'Pillar of fire', 'Set fire to charged nitro'], ['powder', 'Gunpowder', 'Set fire to gunpowder'],
+    ['nitro', 'Nitro', 'Set fire to nitro'], ['napalm', 'Napalm', 'Set fire to napalm'], ['c4', 'C-4', 'Set fire to C-4'], ['methane', 'Gas explosion', 'Set fire to methane'], ['thermite', 'Burning thermite', 'Set fire to thermite'],
+    ['breach', 'Through the wall', 'Burn thermite on a wall'], ['acid', 'Eaten away', 'Pour acid on a wall'], ['star', '??? star', '??? likes something from the beach'], ['spiral', '??? spiral', '??? likes something from the kitchen'], ['shuffle', '??? shuffle', '??? does not like the heat'],
+    ['nuke', '??? nuke', '??? is allergic to something that trees make'], ['rocket', 'Fireworks', 'Light a rocket'], ['clone', 'Copycat', 'Touch a cloner with anything'], ['zfire', 'Hot foot', 'Let a zombie meet fire'], ['zwet', 'Wet feet', 'Let a zombie meet water'], ['zice', 'Cold feet', 'Let a zombie meet ice']];
+  const found = new Set();
+  function find(id) { if (!found.has(id)) { found.add(id); if (Sand.onfind) Sand.onfind(FINDS.find(f => f[0] === id)); } }
+  function watch() {
+    const is = i => gameImagedata32[i], rules = new Map(), on = (e, r) => rules.set(e, [...(rules.get(e) || []), r]);
+    const seen = (e, id) => on(e, [id, null, () => true]), turns = (e, to, id) => on(e, [id, null, (j, i) => is(i) === to]), makes = (e, near, id, ok) => on(e, [id, near, ok]);
+    for (const [e, id] of [[SALT_WATER, 'brine'], [STEAM, 'steam'], [ROCK, 'rock'], [FALLING_WAX, 'drip'], [CHILLED_ICE, 'chill'], [WET_SOIL, 'mud'], [POLLEN, 'pollen'], [CHARGED_NITRO, 'charged'], [BURNING_THERMITE, 'thermite']]) seen(e, id);
+    turns(OIL, FIRE, 'slick'); turns(ROCK, METHANE, 'gas'); turns(CONCRETE, WALL, 'set'); turns(GUNPOWDER, FIRE, 'powder');
+    makes(PLANT, WATER, 'grow', j => is(j) === PLANT); makes(FIRE, PLANT, 'wildfire', j => is(j) === FIRE); makes(FIRE, FUSE, 'fuse', j => is(j) === FIRE); makes(ICE, SALT, 'thaw', (j, i) => is(i) === WATER);
+    makes(CRYO, LAVA, 'quench', j => is(j) === ROCK); makes(BURNING_THERMITE, WALL, 'breach', j => is(j) === BACKGROUND); makes(ACID, WALL, 'acid', j => is(j) !== WALL); makes(MYSTERY, FIRE, 'shuffle', j => is(j) === BACKGROUND);
+    for (const [e, all] of rules) {
+      const n = num(e), act = elementActions[n]; let left = all.filter(r => !found.has(r[0])), k = 0; ACT[n] = act; if (!left.length) continue;
+      ACT[n] = (x, y, i) => {
+        const r = left[k = (k + 1) % left.length], j = r[1] ? borderingAdjacent(x, y, i, r[1]) : i; act(x, y, i);
+        if (j !== -1 && r[2](j, i)) { find(r[0]); left = left.filter(o => o !== r); if (!left.length) ACT[n] = act; }
+      };
+    }
+  }
+  const PARTS = { [NITRO_PARTICLE]: 'nitro', [NAPALM_PARTICLE]: 'napalm', [C4_PARTICLE]: 'c4', [LAVA_PARTICLE]: 'spray', [MAGIC1_PARTICLE]: 'star', [MAGIC2_PARTICLE]: 'spiral', [METHANE_PARTICLE]: 'methane', [TREE_PARTICLE]: 'tree', [CHARGED_NITRO_PARTICLE]: 'column', [NUKE_PARTICLE]: 'nuke' };
+  const add = particles.addActiveParticle.bind(particles); particles.addActiveParticle = (t, x, y, i) => { const p = add(t, x, y, i); if (p && PARTS[t]) find(PARTS[t]); return p; };
 
   /* ---- our own two ---- */
   function CLONER_ACTION(x, y, i) {
     if (copies[i]) { doProducer(x, y, i, copies[i], false, 6); return; }
     for (let b = Math.max(0, y - 1); b <= Math.min(MAX_Y_IDX, y + 1); b++) for (let a = Math.max(0, x - 1); a <= Math.min(MAX_X_IDX, x + 1); a++) {
       const j = b * width + a, e = gameImagedata32[j];
-      if (e === CLONER) { if (copies[j]) copies[i] = copies[j]; } else if (e !== BACKGROUND && e !== WALL) copies[i] = e;
+      if (e === CLONER) { if (copies[j]) copies[i] = copies[j]; } else if (e !== BACKGROUND && e !== WALL && !ZOMBIES.includes(e)) { copies[i] = e; find('clone'); }
     }
   }
   function ROCKET_ACTION(x, y, i) {
     if (borderingAdjacent(x, y, i, TORCH) !== -1 || borderingAdjacent(x, y, i, LAVA) !== -1 || (borderingAdjacent(x, y, i, FIRE) !== -1 && random() < 30)) {
+      find('rocket');
       gameImagedata32[i] = FIRE;
       if (flying.length < 1500) flying.push({ x, y, vx: (Math.random() - .5) * 1.6, vy: -3.2 - Math.random() * 2, life: 40 + Math.random() * 45, color: COLORS[Math.random() * COLORS.length | 0], rocket: true });
       return;
@@ -75,19 +128,21 @@ function startSand() {
     if (flying.length) fly();
   }
 
-  /* One dab of the brush: loose things are sprinkled into what is empty, solid things are drawn over anything */
-  function paint(cx, cy, r, e) {
-    const loose = LOOSE.has(e), some = loose ? (r < 2 ? 40 : 14) : 100;
-    for (let y = Math.max(0, cy - r); y <= Math.min(MAX_Y_IDX - 1, cy + r); y++) for (let x = Math.max(0, cx - r); x <= Math.min(MAX_X_IDX, cx + r); x++) {
-      if ((x - cx) ** 2 + (y - cy) ** 2 > r * r + r * .6 || random() >= some) continue;
-      const i = y * width + x, was = gameImagedata32[i]; if (loose && was !== BACKGROUND) continue;
+  /* One dab of the brush, size cells wide. shape: circle, square, spray, mist, clumps, checker or stripes. The eraser always works, also when overwrite is off. */
+  function paint(cx, cy, size, e, shape = 'circle', over = true) {
+    const x1 = cx - (size >> 1), y1 = cy - (size >> 1), c = (size - 1) / 2, r2 = size * size / 4 + .3, some = shape === 'spray' ? Math.max(4, 40 / size) : shape === 'mist' ? Math.max(.4, 4 / size) : 100, grid = clamp(size >> 2, 2, 6);
+    if (shape === 'clumps') { const s = Math.max(2, Math.round(size * .3)); if (Math.random() < .3) paint(cx + Math.round((Math.random() - .5) * (size - s)), cy + Math.round((Math.random() - .5) * (size - s)), s, e, 'circle', over); return; }
+    for (let b = 0; b < size; b++) for (let a = 0; a < size; a++) {
+      const x = x1 + a, y = y1 + b; if (x < 0 || y < 0 || x > MAX_X_IDX || y >= MAX_Y_IDX) continue;
+      if ((shape !== 'square' && (a - c) ** 2 + (b - c) ** 2 > r2) || (shape === 'checker' && (Math.floor(x / grid) + Math.floor(y / grid)) % 2) || (shape === 'stripes' && Math.floor(y / grid) % 2) || (some < 100 && Math.random() * 100 >= some)) continue;
+      const i = y * width + x, was = gameImagedata32[i]; if (was === e || (!over && was !== BACKGROUND && e !== BACKGROUND)) continue;
       if (e === FIRE && was === ROCKET && random() < 60) continue;   // fire lights rockets, it must not wipe them out
       gameImagedata32[i] = e; copies[i] = 0;
     }
   }
   function clear() { particles.inactivateAll(); flying.length = 0; gameImagedata32.fill(BACKGROUND); copies.fill(0); setFloor(floor); }
 
-  function save() { const cells = new Uint8Array(MAX_IDX + 1), clones = []; for (let i = 0; i <= MAX_IDX; i++) { cells[i] = num(gameImagedata32[i]); if (gameImagedata32[i] === CLONER && copies[i]) clones.push(i, num(copies[i])); } return { w: width, h: height, floor, cells, clones }; }
+  function save() { const cells = new Uint8Array(MAX_IDX + 1), clones = []; for (let i = 0; i <= MAX_IDX; i++) { cells[i] = ZOMBIES.includes(gameImagedata32[i]) ? 0 : num(gameImagedata32[i]); if (gameImagedata32[i] === CLONER && copies[i]) clones.push(i, num(copies[i])); } return { w: width, h: height, floor, cells, clones }; }
   /* A saved world may have another size (the phone was opened or turned): the bottom middle stays the bottom middle */
   function load(o) {
     clear(); const dx = Math.floor((width - o.w) / 2), dy = height - o.h, at = i => { const x = i % o.w + dx, y = Math.floor(i / o.w) + dy; return x < 0 || y < 0 || x > MAX_X_IDX || y >= MAX_Y_IDX ? -1 : y * width + x; };
@@ -95,5 +150,6 @@ function startSand() {
     for (let k = 0; k < o.clones.length; k += 2) { const j = at(o.clones[k]); if (j >= 0) copies[j] = ALL[o.clones[k + 1]] || 0; }
     setFloor(o.floor);
   }
-  Sand = { ROCKET, CLONER, ALL, LOOSE, num, flying, spouts: [], setSize, setFloor, tick, paint, clear, save, load, get floor() { return floor; } };
+  watch();
+  Sand = { ROCKET, CLONER, ZOMBIES, FINDS, found, watch, animate, grab, drag, letGo, ALL, LOOSE, num, flying, spouts: [], setSize, setFloor, tick, paint, clear, save, load, get floor() { return floor; } };
 }
