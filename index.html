@@ -49,7 +49,7 @@ body{background:var(--desk);background-image:radial-gradient(var(--desk-dot) 1px
 @media (min-width:660px) and (max-width:743.5px) and (min-height:900px) and (pointer:coarse){body{padding-top:max(12.3vw,env(safe-area-inset-top))}}
 
 /* the gadget */
-.dev{width:358px;flex:none;display:flex;flex-direction:column;filter:drop-shadow(0 14px 22px rgba(0,0,0,.28))}
+.dev{width:358px;flex:none;display:flex;flex-direction:column;border-radius:26px 26px 30px 30px;box-shadow:0 14px 44px rgba(0,0,0,.28)}   /* not filter:drop-shadow: that blurs the whole gadget again on every frame of Aurora */
 .half{background:linear-gradient(170deg,var(--body-a),var(--body-b));padding:12px 14px;display:flex;flex-direction:column;gap:10px;position:relative;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -2px 0 var(--body-edge)}
 .top{border-radius:26px 26px 0 0;padding-bottom:6px}
@@ -126,7 +126,7 @@ dialog button{position:absolute;top:calc(12px + env(safe-area-inset-top));right:
   body{justify-content:flex-start;padding-left:max(28px,env(safe-area-inset-left))}
   /* the speaker grille is a handle: drag it to move the gadget around the screen */
   .grille{cursor:grab}
-  .dev.lifted{filter:drop-shadow(0 26px 34px rgba(0,0,0,.36))}
+  .dev.lifted{box-shadow:0 26px 68px rgba(0,0,0,.36)}
   .dev.lifted .grille{cursor:grabbing}
 }
 /* shaken too hard: the screen glitches and the case rattles */
