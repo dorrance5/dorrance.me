@@ -196,16 +196,21 @@
   function slideCheck(studs, vesaX, lagSpan, slide, need) {
     const half = lagSpan / 2, tol = 1e-6;
     const inSpan = P => studs.filter(s => Math.abs(s - P) <= half + tol);
+    // How many studs are in the span: from the sorted list, so many studs close together stay quick.
+    const sorted = [...studs].sort((a, b) => a - b);
+    const first = test => { let lo = 0, hi = sorted.length; while (lo < hi) { const m = (lo + hi) >> 1; if (test(sorted[m])) hi = m; else lo = m + 1; } return lo; };
+    const count = P => first(s => s - P > half + tol) - first(s => s - P >= -(half + tol));
     const cands = [vesaX];
     for (const s of studs) cands.push(s - half, s + half);
     let best = null;
     for (const P of cands) {
-      const hits = inSpan(P);
-      if (hits.length < need) continue;
+      const hits = count(P);
+      if (hits < need) continue;
       const d = Math.abs(P - vesaX);
-      if (!best || d < best.d - tol || (Math.abs(d - best.d) <= tol && hits.length > best.hits.length)) best = { P, d, hits };
+      if (!best || d < best.d - tol || (Math.abs(d - best.d) <= tol && hits > best.hits)) best = { P, d, hits };
     }
     if (!best) return { ok: false, P: null, need, hits: [], reason: 'span', slide, lagSpan };
+    best.hits = inSpan(best.P);
     const used = vesaX - best.P;   // where the TV sits relative to the plate center (+ = right)
     const ok = best.d <= slide + tol;
     return {
