@@ -68,7 +68,19 @@ function solve(eqs) {
     piv.push([r, c]); r++;
   }
   const v = {}; for (const [i, c] of piv) if (M[i].every((x, j) => j === c || j === names.length || Math.abs(x) < 1e-9)) { const x = M[i][names.length]; v[names[c]] = Math.abs(x) < 1e-9 ? 0 : x; }
-  return { v, bad: M.slice(r).some(x => Math.abs(x[names.length]) > 1e-3) };
+  return { v, bad: M.slice(r).some(x => Math.abs(x[names.length]) > 1e-3), red: { names, M, piv } };
+}
+// Asks, without solving again, whether id would be fixed if more boxes were known. red is what solve() was left with: every box that isn't
+// fixed is a sum of a few free ones, so this only looks at those sums. id is fixed when its sum is made of the sums of the known boxes.
+function wouldFix({ names, M, piv }, id) {
+  const free = names.map((_, c) => c).filter(c => !piv.some(p => p[1] === c)), sums = {};
+  names.forEach((n, c) => { const p = piv.find(x => x[1] === c); sums[n] = free.map(f => p ? -M[p[0]][f] : f === c ? 1 : 0); });
+  const lead = v => { let b = -1; v.forEach((x, i) => { if (Math.abs(x) > 1e-9 && (b < 0 || Math.abs(x) > Math.abs(v[b]))) b = i; }); return b; };
+  return ids => {
+    const rows = [], less = v => { v = [...v]; for (const [q, l] of rows) { const f = v[l] / q[l]; if (f) for (let i = 0; i < v.length; i++) v[i] -= f * q[i]; } return v; };
+    for (const n of ids) if (sums[n]) { const v = less(sums[n]), l = lead(v); if (l >= 0) rows.push([v, l]); }
+    return !!sums[id] && lead(less(sums[id])) < 0;
+  };
 }
 
 /* ============ boxes ============ */
@@ -235,7 +247,7 @@ function toTab(j, R) {
 // Works out the shortest list of boxes that would finish the drill height.
 function missing(j, G, pro) {
   const empty = mainFields(j).filter(id => id !== 'hole' && id !== 'sag' && visible(id, pro) && !G.typed.includes(id) && G.v[id] === undefined);
-  const ok = ids => solve([...G.eq, ...ids.map(id => ({ c: { [id]: 1 }, k: 0 }))]).v.hole !== undefined;
+  const ok = wouldFix(G.red, 'hole');
   const bar = ['bBot', 'bTop', 'bHole'].some(id => G.typed.includes(id));
   let pref = ['H', 'ht', 'ctr', 'bot', 'top', 'hb', 'vt', 'hh', 'av', 'gap', 'bh', 'bBot', 'bTop', 'bt', 'bHole'];
   if (bar) pref = ['H', 'ht', 'gap', 'bh', ...pref.filter(id => !['H', 'ht', 'gap', 'bh'].includes(id))];
@@ -247,7 +259,7 @@ function missing(j, G, pro) {
   const chain = ['vt', 'hh', 'av'].some(id => G.typed.includes(id));
   if (singles.length && !(chain && singles.includes('ht') && singles.length > 4)) return { ids: singles.slice(0, 3), text: list(singles.slice(0, 3).map(id => low(L[id])), 'or') };
   const drop = ['top', 'bHole', 'hb', ...(bar ? ['bot', 'ctr', 'bTop', 'bBot', 'bt'] : ['bt', 'bTop', 'bBot', 'gap', 'bh', 'bot']), ...(chain ? ['ht'] : ['vt', 'hh', 'av']), 'ctr', 'gap', 'bh', 'bTop', 'bBot', 'bot', 'ht', 'H', 'vt', 'hh', 'av'];
-  let s = [...empty]; for (const id of drop) if (s.includes(id)) { const n = s.filter(x => x !== id); if (ok(n)) s = n; }
+  let s = [...empty]; for (const id of new Set(drop)) if (s.includes(id)) { const n = s.filter(x => x !== id); if (ok(n)) s = n; }
   s = pref.filter(id => s.includes(id)); return { ids: s, text: list(s.map(id => low(L[id])), 'and') };
 }
 
