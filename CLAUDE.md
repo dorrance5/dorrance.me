@@ -105,7 +105,7 @@ This is a static site of small phone apps. Cloudflare Pages (project `dorrance5`
 - Online games: `online.js` keeps the connection, `worker/chess.js` holds each game in a Durable Object (`ChessGame`) and checks every move with `chess/rules.js` or `chess/hex.js`. So a change to either needs a Worker deploy too. The server's game is the true one; `heard()` in `app.js` brings the phone in line with it. A game is deleted a day after its last move (the owner's choice). A seat is taken only by a tap on Join, because a link preview may run the page.
 - Online checks: `NODE_PATH=<folder with playwright> node chess/test/online.cjs [folder for screenshots]` runs the real Worker on this computer with `wrangler dev`, two phones and lost connections.
 - `playFinale()` is the end of a game (lines to the king, the king falls, the banner on the half without the king, confetti for a win). It plays once, when the game ends, never for a game that is opened again.
-- A tap on a piece that can't be moved now (the other side's, or your own while you wait) shows its moves in red (`look()`, `peek`). It never moves anything. The owner asked for it on both boards.
+- A tap on a piece of the other side shows its moves in red (`look()`, `peek`), on both boards. It never moves anything. Your own pieces never show red, also not while you wait (the owner called that a bug).
 - The board acts on pointer events. A touch that opens the promotion choice must not also press it (`press` in `askPromo`).
 - The status strip rules (`--band`, `--top`, `--cut`) are copies in `chess/style.css`.
 - Saved in localStorage: `chess.game`, `chess.games` (the last 60), `chess.rec` and `chess.set`.

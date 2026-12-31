@@ -229,8 +229,8 @@ function arrow(u) {
 }
 function clearPick() { pickedOn = peek = false; targets = []; closePromo(); }
 function pick(s) { pickedOn = true; peek = false; picked = s; targets = live.moves().filter(m => mFrom(m) === s); hint = null; }
-// Where a piece could go that can't be moved now: the other side's, or your own while you wait. Only to look at.
-const canPeek = s => live.board[s] && !G.over && !G.net?.gone && !reviewing && ply === G.moves.length;
+// Where a piece of the other side could go. Only to look at, and never for your own pieces.
+const canPeek = s => live.board[s] && live.board[s] >> 3 !== (G.mode === 'two' ? live.turn : G.side) && !G.over && !G.net?.gone && !reviewing && ply === G.moves.length;
 function look(s) {
   const other = live.board[s] >> 3 !== live.turn; clearPick(); hint = null; pickedOn = peek = true; picked = s;
   if (other) live.makeNull();
