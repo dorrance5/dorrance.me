@@ -1,13 +1,14 @@
 /* Online chess: two phones, one game. Each game is one Durable Object (ChessGame), which holds the moves and passes them
    on over WebSockets. Nothing here needs an account: a seat belongs to whoever has its key.
-   POST /api/chess            body { side: 0 white | 1 black }  -> { id, key }   makes a game, the maker has the first seat
+   POST /api/chess            body { side: 0 white | 1 black, hex: the hexagonal board }  -> { id, key }   makes a game, the maker has the first seat
    GET  /api/chess/ID         WebSocket. The page speaks first:
-     hello { key? }   -> state, or open { free } without a seat, or gone
+     hello { key?, hex: this page knows the hexagon }   -> state, or open { free, hex } without a seat, or gone
      join             -> seat { key }, then state (the free seat; the page asks for a tap first, since a link preview may run the page)
      move { n, m }    n: how many moves came before, m: like e2e4. A refused move gets the state back with force: true
      resign, offer { kind: undo | draw | rematch }, answer { yes }
    A game is deleted a day after its last move. */
 import Chess from '../chess/rules.js';
+import Hex from '../chess/hex.js';
 
 const DAY = 24 * 3600 * 1000, ID = /^[a-km-z2-9]{8}$/, ABC = 'abcdefghijkmnopqrstuvwxyz23456789';
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -18,9 +19,9 @@ export async function chess(req, env, url) {
   const id = url.pathname.replace(/^\/api\/chess\/?/, '').replace(/\/$/, '');
   if (!id) {
     if (req.method !== 'POST') return json({ error: 'method' }, 405);
-    let side; try { side = (await req.json()).side === 1 ? 1 : 0; } catch { return json({ error: 'body' }, 400); }
+    let side, hex; try { const b = await req.json(); side = b.side === 1 ? 1 : 0; hex = b.hex === true; } catch { return json({ error: 'body' }, 400); }
     const name = word(8), key = word(24);
-    const r = await env.CHESS.get(env.CHESS.idFromName(name)).fetch('https://game/new', { method: 'POST', body: JSON.stringify({ key, side }) });
+    const r = await env.CHESS.get(env.CHESS.idFromName(name)).fetch('https://game/new', { method: 'POST', body: JSON.stringify({ key, side, hex }) });
     return r.ok ? json({ id: name, key }) : json({ error: 'busy' }, 503);
   }
   if (!ID.test(id)) return json({ error: 'not found' }, 404);
@@ -39,8 +40,8 @@ export class ChessGame {
   async fetch(req) {
     if (new URL(req.url).pathname === '/new') {
       if (this.g) return new Response(null, { status: 409 });
-      const { key, side } = await req.json();
-      this.g = { keys: [key, null], white: side, round: 0, moves: [], over: null, offer: null, last: Date.now() };
+      const { key, side, hex } = await req.json();
+      this.g = { keys: [key, null], white: side, hex: !!hex, round: 0, moves: [], over: null, offer: null, last: Date.now() };
       await this.save(true); return new Response('ok');
     }
     if (this.ctx.getWebSockets().length >= 12) return new Response(null, { status: 429 });
@@ -62,7 +63,7 @@ export class ChessGame {
   color(p) { return p === this.g.white ? 0 : 1; }
   state(p, on, force) {
     const g = this.g, o = g.offer;
-    return { t: 'state', you: this.color(p), round: g.round, moves: g.moves, over: g.over, full: !!g.keys[1], here: on.has(1 - p), offer: o && { kind: o.kind, mine: o.p === p }, ...(force && { force: true }) };
+    return { t: 'state', hex: !!g.hex, you: this.color(p), round: g.round, moves: g.moves, over: g.over, full: !!g.keys[1], here: on.has(1 - p), offer: o && { kind: o.kind, mine: o.p === p }, ...(force && { force: true }) };
   }
   tell(except) {
     const all = this.ctx.getWebSockets().filter(w => w !== except), on = new Set(all.map(w => w.deserializeAttachment()?.p));
@@ -70,7 +71,7 @@ export class ChessGame {
   }
   back(ws, p) { this.say(ws, this.state(p, new Set(this.ctx.getWebSockets().map(w => w.deserializeAttachment()?.p)), true)); }
   board() {
-    if (!this.pos) { this.pos = new Chess.Position(); for (const m of this.g.moves) this.pos.make(this.pos.find(m)); }
+    if (!this.pos) { this.pos = new (this.g.hex ? Hex : Chess).Position(); for (const m of this.g.moves) this.pos.make(this.pos.find(m)); }
     return this.pos;
   }
   async webSocketMessage(ws, text) {
@@ -80,21 +81,21 @@ export class ChessGame {
     let { p } = ws.deserializeAttachment() || { p: -1 };
     if (m.t === 'hello') {
       p = typeof m.key === 'string' && m.key ? g.keys.indexOf(m.key) : -1;
-      if (p < 0) return this.say(ws, { t: 'open', free: g.keys[1] ? null : this.color(1) });
+      if (p < 0) return this.say(ws, { t: 'open', hex: !!g.hex, free: g.keys[1] || g.hex && !m.hex ? null : this.color(1) });   // a page from before the hexagon can't play it
       ws.serializeAttachment({ p }); return this.tell();
     }
     if (m.t === 'join') {
       if (p >= 0) return;
       if (g.keys[1]) return this.say(ws, { t: 'open', free: null });
       const key = word(24); g.keys[1] = key; ws.serializeAttachment({ p: 1 });
-      await this.save(true); this.say(ws, { t: 'seat', key, side: this.color(1) }); return this.tell();
+      await this.save(true); this.say(ws, { t: 'seat', key, hex: !!g.hex, side: this.color(1) }); return this.tell();
     }
     if (p < 0) return;
     const c = this.color(p);
     if (m.t === 'move') {
       const pos = this.board(), mv = g.over || m.n !== g.moves.length || pos.turn !== c ? undefined : pos.find(m.m);
       if (mv === undefined) return this.back(ws, p);
-      pos.make(mv); g.moves.push(Chess.uci(mv)); g.offer = null; g.over = pos.result();
+      pos.make(mv); g.moves.push(pos.uci(mv)); g.offer = null; g.over = pos.result();
       await this.save(true); return this.tell();
     }
     if (m.t === 'resign' && !g.over) { g.over = { winner: c ^ 1, why: 'resign' }; g.offer = null; await this.save(true); return this.tell(); }

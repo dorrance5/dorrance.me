@@ -1,6 +1,8 @@
 // The Chess page: board, moves, sheets, review and saving. Rules are in rules.js, the computer player in engine.js (through worker.js).
 'use strict';
-const { Position, uci: toUci, from: mFrom, to: mTo, promo: mPromo, name: sqName, square, START } = Chess;
+const { from: mFrom, to: mTo, promo: mPromo } = Chess;   // a move is the same number on both boards
+let R = Chess;   // the rules of the game on the board: Chess, or Hex for the hexagon
+const rules = g => g.hex ? Hex : Chess, from = u => R.squares(u)[0], to = u => R.squares(u)[1];
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const LEVELS = ['First moves', 'Beginner', 'Casual', 'Improving', 'Club player', 'Strong club', 'Expert', 'Full strength'];
 const NAMES = ['', 'pawn', 'knight', 'bishop', 'rook', 'queen', 'king'], WORTH = [0, 1, 3, 3, 5, 9, 0];
@@ -18,9 +20,9 @@ const I = {
 
 /* Saved data. set: choices, rec: results against each level, games: past games, game: the one on the board */
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('chess.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('chess.' + k, JSON.stringify(v)); } catch {} } };
-const S = { sound: true, dots: true, coords: true, turn: false, board: 'ochre', mode: 'cpu', level: 2, side: 'w', ...store.get('set', {}) };
+const S = { sound: true, dots: true, coords: true, turn: false, board: 'ochre', hex: false, mode: 'cpu', level: 2, side: 'w', ...store.get('set', {}) };
 const saveSet = () => store.set('set', S);
-const blank = o => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: Date.now(), start: START, moves: [], mode: 'cpu', level: 2, side: 0, over: null, flip: false, counted: false, review: null, names: null, net: null, ...o });
+const blank = o => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: Date.now(), hex: false, start: rules(o || {}).START, moves: [], mode: 'cpu', level: 2, side: 0, over: null, flip: false, counted: false, review: null, names: null, net: null, ...o });
 const online = () => G.mode === 'net' && !G.net.gone;
 
 let G, live, T;          // the game, its last position, and per move: { san, cap, name, board, turn, check }
@@ -29,10 +31,10 @@ let picked = 0, targets = [], pickedOn = false, hint = null, reviewing = false, 
 
 const snap = san => {
   const u = live.undoStack.at(-1);
-  return { san, cap: u ? u.cap : 0, name: Openings.name(live) || (T.length ? T.at(-1).name : null), board: live.board.slice(), turn: live.turn, check: live.inCheck() ? live.kings[live.turn] : -1 };
+  return { san, cap: u ? u.cap : 0, name: G.hex ? null : Openings.name(live) || (T.length ? T.at(-1).name : null), board: live.board.slice(), turn: live.turn, check: live.inCheck() ? live.kings[live.turn] : -1 };
 };
 function open(g) {
-  endFinale(); endsNow = false; stopEngine(); G = g; T = []; live = new Position(G.start); live.undoStack = []; T.push(snap(null));
+  endFinale(); endsNow = false; stopEngine(); G = g; R = rules(g); if (shownHex !== !!g.hex) buildBoard(); T = []; live = new R.Position(G.start); T.push(snap(null));
   G.moves.forEach((u, i) => { const m = live.find(u); if (m === undefined) { G.moves.length = i; return; } const san = live.san(m); live.make(m); T.push(snap(san)); });
   ply = G.moves.length; reviewing = false; clearPick(); hint = null;
   if (!G.over) { const r = live.result(); if (r) G.over = r; }
@@ -47,7 +49,7 @@ let W = null, job = null, jobId = 0;
 function ask(o) {
   stopEngine();
   if (!W) { W = new Worker('worker.js'); W.onmessage = e => { if (job && e.data.id === job.id) { const j = job; job = null; j.ok(e.data); } }; W.onerror = () => { W = null; job = null; toast('The computer player stopped. Tap Undo, then move again.'); paint(); }; }
-  return new Promise(ok => { job = { id: ++jobId, ok, kind: o.job }; W.postMessage({ id: jobId, start: G.start, ...o }); });
+  return new Promise(ok => { job = { id: ++jobId, ok, kind: o.job }; W.postMessage({ id: jobId, hex: G.hex, start: G.start, ...o }); });
 }
 function stopEngine() { if (job) { W.terminate(); W = null; job = null; } progress = null; }
 let cpuTimer = 0;
@@ -64,7 +66,7 @@ async function cpu() {
 function commit(m, { dragged, remote } = {}) {
   const follow = ply === G.moves.length, san = live.san(m);
   if (G.review) G.review = null;
-  live.make(m); G.moves.push(toUci(m)); T.push(snap(san)); hint = null; clearPick();
+  live.make(m); G.moves.push(live.uci(m)); T.push(snap(san)); hint = null; clearPick();
   const r = live.result(); if (r) finish(r);
   if (follow) ply = G.moves.length;
   if (G.mode === 'net' && !remote) { G.net.offer = null; link?.send({ t: 'move', n: G.moves.length - 1, m: G.moves.at(-1) }); }
@@ -73,14 +75,15 @@ function commit(m, { dragged, remote } = {}) {
   paint({ hint: { from: mFrom(m), to: mTo(m) } });
   cpu();
 }
+const recKey = g => (g.hex ? 'hex' : '') + g.level;
 function finish(r) {
   G.over = r; justFell = r.why === 'checkmate' || r.why === 'resign'; endsNow = true;
   if (G.mode === 'cpu' && !G.counted) {
-    G.counted = true; const rec = store.get('rec', {}), x = rec[G.level] || (rec[G.level] = [0, 0, 0]);
+    G.counted = true; const rec = store.get('rec', {}), x = rec[recKey(G)] || (rec[recKey(G)] = [0, 0, 0]);
     x[r.winner === null ? 1 : r.winner === G.side ? 0 : 2]++; store.set('rec', rec);
   }
 }
-const canUndo = () => G.mode === 'net' ? online() && !reviewing && !G.over && link?.up && G.net.full && !G.net.offer && G.moves.length > G.side : !reviewing && G.moves.length > (G.mode === 'cpu' && new Position(G.start).turn !== G.side ? 1 : 0);
+const canUndo = () => G.mode === 'net' ? online() && !reviewing && !G.over && link?.up && G.net.full && !G.net.offer && G.moves.length > G.side : !reviewing && G.moves.length > (G.mode === 'cpu' && new R.Position(G.start).turn !== G.side ? 1 : 0);
 function undo() {
   if (!canUndo()) return;
   if (G.mode === 'net') { link.send({ t: 'offer', kind: 'undo' }); return; }
@@ -92,7 +95,7 @@ function undo() {
 }
 function playFromHere() {
   // An online game stays as it was played: going on from it is a new game on this phone
-  if (G.mode === 'net') return start({ mode: 'two', moves: G.moves.slice(0, ply), flip: G.flip });
+  if (G.mode === 'net') return start({ mode: 'two', hex: G.hex, moves: G.moves.slice(0, ply), flip: G.flip });
   if (G.mode === 'cpu' && G.moves.length > ply + 4) archive({ ...G, id: G.id + '-' + G.moves.length });
   stopEngine(); clearTimeout(cpuTimer);
   while (G.moves.length > ply) { live.unmake(); G.moves.pop(); T.pop(); }
@@ -104,7 +107,7 @@ function archive(g = G) {
   const l = store.get('games', []).filter(x => x.id !== g.id); l.unshift(g); store.set('games', l.slice(0, 60));
 }
 function start(o) { archive(); clearTimeout(cpuTimer); open(blank(o)); save(); paint(); cpu(); }
-function go(n) { n = Math.max(0, Math.min(G.moves.length, n)); if (n === ply) return; const m = n > ply ? G.moves[n - 1] : G.moves[n], f = square(m.slice(0, 2)), t = square(m.slice(2, 4)), one = Math.abs(n - ply) === 1; const fwd = n > ply; ply = n; hint = null; clearPick(); if (one && fwd) sound(T[n].check >= 0 ? 'check' : T[n].cap ? 'take' : 'move'); paint({ hint: one ? fwd ? { from: f, to: t } : { from: t, to: f } : null }); }
+function go(n) { n = Math.max(0, Math.min(G.moves.length, n)); if (n === ply) return; const m = n > ply ? G.moves[n - 1] : G.moves[n], [f, t] = R.squares(m), one = Math.abs(n - ply) === 1; const fwd = n > ply; ply = n; hint = null; clearPick(); if (one && fwd) sound(T[n].check >= 0 ? 'check' : T[n].cap ? 'take' : 'move'); paint({ hint: one ? fwd ? { from: f, to: t } : { from: t, to: f } : null }); }
 async function getHint() {
   if (!myTurn() || job || G.mode === 'net') return;
   clearPick(); const n = G.moves.length, g = G; const p = ask({ job: 'think', time: 900, moves: G.moves }); paint();
@@ -128,7 +131,7 @@ function heard(m, first) {
   const waiting = !G.net.full;
   if (m.round !== G.net.round) {   // a rematch: the finished game goes to Past games
     archive(); const net = { ...G.net, round: m.round, offer: null, full: true, here: m.here };
-    hide(); open(blank({ mode: 'net', id: `${net.id}-${net.round}`, side: m.you, flip: m.you === 1, net })); toast(`New game. You play ${SIDE[m.you]}.`);
+    hide(); open(blank({ mode: 'net', hex: !!m.hex, id: `${net.id}-${net.round}`, side: m.you, flip: m.you === 1, net })); toast(`New game. You play ${SIDE[m.you]}.`);
   }
   Object.assign(G.net, { full: m.full, here: m.here, offer: m.offer });
   const a = G.moves, b = m.moves, same = (n) => { for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false; return true; };
@@ -136,9 +139,9 @@ function heard(m, first) {
     if (first) link.send({ t: 'move', n: b.length, m: a.at(-1) });   // the connection dropped before this move arrived; otherwise it is on its way
   } else if (b.length === a.length + 1 && same(a.length)) commit(live.find(b.at(-1)), { remote: true });
   else if (b.length !== a.length || !same(a.length)) {
-    const back = b.length < a.length, last = a.at(-1); live = new Position(G.start); T = [snap(null)]; G.moves = [];
+    const back = b.length < a.length, last = a.at(-1); live = new R.Position(G.start); T = [snap(null)]; G.moves = [];
     for (const u of b) { const mv = live.find(u), san = live.san(mv); live.make(mv); G.moves.push(u); T.push(snap(san)); }
-    G.over = null; G.review = null; reviewing = false; ply = b.length; clearPick(); if (back) sound('move'); paint(back ? { hint: { from: square(last.slice(2, 4)), to: square(last.slice(0, 2)) } } : {});
+    G.over = null; G.review = null; reviewing = false; ply = b.length; clearPick(); if (back) sound('move'); paint(back ? { hint: { from: to(last), to: from(last) } } : {});
   }
   if (m.over && !G.over) { finish(m.over); ply = G.moves.length; clearPick(); sound('end'); }
   G.net.seen = b.length;   // what the server has had: one move more here is on its way, unless it was there already and was taken back
@@ -147,8 +150,8 @@ function heard(m, first) {
 }
 async function newOnline(side) {
   toast('Making a link');
-  let g; try { g = await Online.create(side); } catch { return toast('Can’t reach the game server. Check your connection and try again.'); }
-  start({ mode: 'net', id: g.id + '-0', side, flip: side === 1, net: { id: g.id, key: g.key, round: 0, full: false, here: false, offer: null } }); toast('', null, true); inviteSheet();
+  let g; try { g = await Online.create(side, S.hex); } catch { return toast('Can’t reach the game server. Check your connection and try again.'); }
+  start({ mode: 'net', hex: S.hex, id: g.id + '-0', side, flip: side === 1, net: { id: g.id, key: g.key, round: 0, full: false, here: false, offer: null } }); toast('', null, true); inviteSheet();
 }
 function inviteSheet() {
   const u = Online.url(G.net.id);
@@ -168,8 +171,8 @@ function joinSheet(id) {
   c = Online.connect(id, null, { status: up => { if (!up && sheet === d) say('Can’t reach the game. Trying again', false); }, message: m => {
     if (sheet !== d) return c?.close();
     if (m.t === 'gone') say('This game is gone. Games are deleted a day after the last move. Ask for a new link.');
-    if (m.t === 'open') m.free === null ? say('This game already has two players.') : say(`You’re invited to a game. You play ${SIDE[m.free]}.`, true);
-    if (m.t === 'seat') { c.close(); hide(); start({ mode: 'net', id: id + '-0', side: m.side, flip: m.side === 1, net: { id, key: m.key, round: 0, full: true, here: true, offer: null } }); }
+    if (m.t === 'open') m.free === null ? say('This game already has two players.') : say(`You’re invited to a game${m.hex ? ' on the hexagonal board' : ''}. You play ${SIDE[m.free]}.`, true);
+    if (m.t === 'seat') { c.close(); hide(); start({ mode: 'net', hex: !!m.hex, id: id + '-0', side: m.side, flip: m.side === 1, net: { id, key: m.key, round: 0, full: true, here: true, offer: null } }); }
   } });
   d.addEventListener('close', () => c.close());
 }
@@ -181,26 +184,36 @@ function codeSheet() {
 
 /* The board */
 const board = $('#board'), els = new Map();   // square -> { el, p }
-let sqEls, layer, arrows, focusSq = 4;
+let sqEls, layer, arrows, focusSq = 4, shownHex = null, cw, ch, rows, unit;   // cw, ch: a cell's box in % of the board. unit: how wide it is when it is 1 high
 function buildBoard() {
-  board.innerHTML = Pieces.sprite; sqEls = new Map();
-  for (let r = 7; r >= 0; r--) for (let f = 0; f < 8; f++) { const s = r * 16 + f, d = document.createElement('div'); d.className = 'sq' + ((r + f) % 2 ? '' : ' d'); d.dataset.sq = sqName(s); d.setAttribute('role', 'button'); d.tabIndex = -1; board.append(d); sqEls.set(s, d); }
+  const hex = shownHex = !!G.hex; finale = null; els.clear(); shownFlip = null; focusSq = 4;
+  // Eleven columns of hexagons, each three quarters of a cell further: 8.5 cells wide, 11 high
+  [cw, ch, rows, unit] = hex ? [100 / 8.5, 100 / 11, 11, 2 / Math.sqrt(3)] : [12.5, 12.5, 8, 1];
+  if (hex) document.documentElement.dataset.hex = ''; else delete document.documentElement.dataset.hex;
+  board.innerHTML = Pieces.sprite; board.style.setProperty('--cw', cw + '%'); board.style.setProperty('--ch', ch + '%'); sqEls = new Map();
+  const cells = hex ? Hex.CELLS : Array.from({ length: 64 }, (_, i) => (7 - (i >> 3)) * 16 + (i & 7));
+  for (const s of cells) { const d = document.createElement('div'); d.dataset.sq = R.name(s); d.setAttribute('role', 'button'); d.tabIndex = -1; board.append(d); sqEls.set(s, d); }
   layer = document.createElement('div'); layer.className = 'pcs'; board.append(layer);
-  board.insertAdjacentHTML('beforeend', '<svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>'); arrows = $('#arrows');
+  board.insertAdjacentHTML('beforeend', '<svg id="arrows" viewBox="' + viewBox() + '" aria-hidden="true"></svg>'); arrows = $('#arrows');
 }
-const xy = s => flipped() ? [7 - (s & 7), s >> 4] : [s & 7, 7 - (s >> 4)];
+const viewBox = () => G.hex ? `0 0 ${8.5 * unit} 11` : '0 0 8 8';
+// Where a cell is, from the top left, counted in cells
+const xy = s => G.hex ? flipped() ? [7.5 - Hex.file(s) * .75, Hex.height(s)] : [Hex.file(s) * .75, 10 - Hex.height(s)] : flipped() ? [7 - (s & 7), s >> 4] : [s & 7, 7 - (s >> 4)];
+const mid = s => { const [x, y] = xy(s); return [(x + .5) * unit, y + .5]; };
+const shade = s => G.hex ? ['', ' d', ' m'][Hex.shade(s)] : (s >> 4) + s & 1 ? '' : ' d';
+const cells = b => [...sqEls.keys()].filter(s => b[s]);
 const place = (el, s) => { const [x, y] = xy(s); el.style.transform = `translate(${x * 100}%,${y * 100}%)`; };
 let shownFlip = null;
 function syncPieces(b, h) {
   const need = [], spare = new Map(), turnBoard = shownFlip !== flipped();
   for (const [s, e] of els) if (b[s] !== e.p) { spare.set(s, e); els.delete(s); }
-  for (let s = 0; s < 120; s++) { if (s & 0x88) { s += 7; continue; } if (b[s] && !els.has(s)) need.push(s); }
+  for (const s of cells(b)) if (!els.has(s)) need.push(s);
   if (turnBoard) for (const [s, e] of els) { e.el.classList.remove('slide'); place(e.el, s); }
   const use = (s, k) => { const e = spare.get(k); spare.delete(k); if (e.p !== b[s]) { e.p = b[s]; e.el.innerHTML = Pieces.svg(b[s]); } e.el.classList.remove('lift', 'touch', 'fell'); e.el.classList.toggle('slide', !turnBoard); place(e.el, s); els.set(s, e); };
   if (h) { const i = need.indexOf(h.to), e = spare.get(h.from); if (i >= 0 && e && e.p >> 3 === b[h.to] >> 3) { need.splice(i, 1); use(h.to, h.from); } }
   for (const s of need) {
     let k = -1, near = 99;
-    for (const [q, e] of spare) if (e.p === b[s]) { const d = Math.abs((q & 7) - (s & 7)) + Math.abs((q >> 4) - (s >> 4)); if (d < near) { near = d; k = q; } }
+    for (const [q, e] of spare) if (e.p === b[s]) { const [x1, y1] = xy(q), [x2, y2] = xy(s), d = Math.abs(x1 - x2) + Math.abs(y1 - y2); if (d < near) { near = d; k = q; } }
     if (k >= 0) { use(s, k); continue; }
     const el = document.createElement('div'); el.innerHTML = Pieces.svg(b[s]); place(el, s); layer.append(el); els.set(s, { el, p: b[s] });
   }
@@ -210,7 +223,7 @@ function syncPieces(b, h) {
 // A dragged piece is already where it belongs, so it must not slide there again
 function settle(m) { const e = els.get(mFrom(m)); if (!e) return; e.el.classList.remove('lift', 'touch', 'slide'); const gone = els.get(mTo(m)); if (gone) { gone.el.remove(); } els.delete(mFrom(m)); e.p = live.board[mTo(m)]; e.el.innerHTML = Pieces.svg(e.p); place(e.el, mTo(m)); els.set(mTo(m), e); }
 function arrow(u) {
-  const c = s => { const [x, y] = xy(s); return [x + .5, y + .5]; }, [x1, y1] = c(square(u.slice(0, 2))), [x2, y2] = c(square(u.slice(2, 4)));
+  const [x1, y1] = mid(from(u)), [x2, y2] = mid(to(u));
   const L = Math.hypot(x2 - x1, y2 - y1), dx = (x2 - x1) / L, dy = (y2 - y1) / L, p = (a, w) => `${(x1 + dx * a - dy * w).toFixed(3)} ${(y1 + dy * a + dx * w).toFixed(3)}`, e = L - .12, a = L < 1.5 ? .05 : .3;
   return `<path d="M${p(a, .09)}L${p(e - .36, .09)}L${p(e - .36, .25)}L${p(e, 0)}L${p(e - .36, -.25)}L${p(e - .36, -.09)}L${p(a, -.09)}z"/>`;
 }
@@ -227,7 +240,7 @@ function askPromo(list, opt) {
   // The touch that moved the pawn ends in a click on what is under the finger by then, and a tap right after a drag may give
   // no click at all. So a touch must start and lift here; a click counts only from the keyboard (detail 0).
   let armed = null; const press = (el, f) => { el.onpointerdown = e => { armed = el; e.stopPropagation(); }; el.onpointerup = () => armed === el && f(); el.onclick = e => { if (!e.detail) f(); }; };
-  veil.className = 'veil'; box.className = 'promo' + (y ? ' up' : ''); box.style.left = x * 12.5 + '%'; box.style[y ? 'bottom' : 'top'] = 0;
+  veil.className = 'veil'; box.className = 'promo' + (y > rows / 2 ? ' up' : ''); box.style.left = x * cw + '%'; if (y > rows / 2) box.style.bottom = (rows - 1 - y) * ch + '%'; else box.style.top = y * ch + '%';
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Turn the pawn into');
   for (const k of [5, 2, 4, 3]) { const b = document.createElement('button'); b.innerHTML = Pieces.svg(c | k); b.setAttribute('aria-label', NAMES[k]); press(b, () => { const m = list.find(m => mPromo(m) === k); closePromo(); commit(m, opt); }); box.append(b); }
   press(veil, () => { clearPick(); paint(); });
@@ -236,7 +249,9 @@ function askPromo(list, opt) {
 function closePromo() { board.querySelectorAll('.veil,.promo').forEach(e => e.remove()); }
 
 let drag = null;
-const squareAt = e => { const r = board.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * 8), y = Math.floor((e.clientY - r.top) / r.height * 8); return x < 0 || y < 0 || x > 7 || y > 7 ? -1 : flipped() ? y * 16 + 7 - x : (7 - y) * 16 + x; };
+// The nearest middle is the hexagon under the finger; a little past the edge still counts
+const hexAt = (x, y) => { let best = -1, near = .65; for (const s of sqEls.keys()) { const [a, b] = mid(s), d = Math.hypot(a - x, b - y); if (d < near) { near = d; best = s; } } return best; };
+const squareAt = e => { const r = board.getBoundingClientRect(); if (G.hex) return hexAt((e.clientX - r.left) / r.width * 8.5 * unit, (e.clientY - r.top) / r.height * 11); const x = Math.floor((e.clientX - r.left) / r.width * 8), y = Math.floor((e.clientY - r.top) / r.height * 8); return x < 0 || y < 0 || x > 7 || y > 7 ? -1 : flipped() ? y * 16 + 7 - x : (7 - y) * 16 + x; };
 board.addEventListener('pointerdown', e => {
   if (drag || !e.isPrimary || e.button || e.target.closest('.promo,.veil')) return;
   const s = squareAt(e); if (s < 0) return;
@@ -252,8 +267,8 @@ board.addEventListener('pointerdown', e => {
 board.addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id) return;
   if (!drag.on) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return; drag.on = true; drag.el.classList.remove('slide'); drag.el.classList.add('lift'); if (drag.touch) drag.el.classList.add('touch'); }
-  const r = board.getBoundingClientRect(), w = r.width / 8;
-  drag.el.style.transform = `translate(${e.clientX - r.left - w / 2}px,${e.clientY - r.top - w / 2}px)`;
+  const r = board.getBoundingClientRect();
+  drag.el.style.transform = `translate(${e.clientX - r.left - r.width * cw / 200}px,${e.clientY - r.top - r.height * ch / 200}px)`;
   const s = squareAt(e); if (s !== drag.over) { sqEls.get(drag.over)?.classList.remove('over'); drag.over = s; if (targets.some(m => mTo(m) === s)) sqEls.get(s).classList.add('over'); }
 });
 const drop = (e, cancel) => {
@@ -269,8 +284,8 @@ board.addEventListener('pointerup', e => drop(e)); board.addEventListener('point
 // Keyboard: arrows move over the squares, Enter picks and moves
 board.addEventListener('keydown', e => {
   const cell = e.target.closest('.sq'); if (!cell) return;
-  let s = square(cell.dataset.sq); const k = flipped() ? -1 : 1, d = { ArrowUp: 16 * k, ArrowDown: -16 * k, ArrowRight: k, ArrowLeft: -k }[e.key];
-  if (d) { e.preventDefault(); e.stopPropagation(); if (!(s + d & 0x88)) { focusSq = s + d; sqEls.forEach((el, q) => el.tabIndex = q === focusSq ? 0 : -1); sqEls.get(focusSq).focus(); } return; }
+  let s = R.square(cell.dataset.sq); const k = flipped() ? -1 : 1, up = G.hex ? 11 : 16, d = { ArrowUp: up * k, ArrowDown: -up * k, ArrowRight: k, ArrowLeft: -k }[e.key];
+  if (d) { e.preventDefault(); e.stopPropagation(); if (sqEls.has(s + d) && Math.abs(xy(s + d)[0] - xy(s)[0]) <= 1) { focusSq = s + d; sqEls.forEach((el, q) => el.tabIndex = q === focusSq ? 0 : -1); sqEls.get(focusSq).focus(); } return; }
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); wake(); if (pickedOn && tryMove(s)) return; if (mine(s) && !(pickedOn && picked === s)) pick(s); else clearPick(); paint(); }
 });
 
@@ -309,12 +324,12 @@ function scoreText(i) {
 const youAre = c => G.mode === 'net' ? c === G.side ? 'You' : 'Opponent' : G.mode === 'cpu' ? c === G.side ? 'You' : `Computer, level ${G.level}` : G.names?.[c] || SIDE[c];
 function overText() {
   const { winner: w, why } = G.over, who = w === null ? '' : G.mode === 'net' ? w === G.side ? 'You win' : 'Your opponent wins' : G.mode === 'cpu' ? w === G.side ? 'You win' : 'The computer wins' : `${G.names?.[w] || SIDE[w]} ${'wins'}`;
-  return { checkmate: `<b>Checkmate.</b> ${esc(who)}.`, resign: `<b>${esc(who)}.</b> ${G.mode !== 'two' ? w === G.side ? `${G.mode === 'cpu' ? 'The computer' : 'Your opponent'} resigned.` : 'You resigned.' : `${SIDE[w ^ 1]} resigned.`}`, stalemate: '<b>Draw.</b> Stalemate: no legal move and no check.', material: '<b>Draw.</b> Neither side has enough pieces to mate.', repetition: '<b>Draw.</b> The same position came up three times.', fifty: '<b>Draw.</b> Fifty moves without a capture or pawn move.', agreed: '<b>Draw.</b> You both agreed.', given: w === null ? '<b>Draw.</b>' : `<b>${esc(who)}.</b>` }[why];
+  return { checkmate: `<b>Checkmate.</b> ${esc(who)}.`, resign: `<b>${esc(who)}.</b> ${G.mode !== 'two' ? w === G.side ? `${G.mode === 'cpu' ? 'The computer' : 'Your opponent'} resigned.` : 'You resigned.' : `${SIDE[w ^ 1]} resigned.`}`, stalemate: G.hex ? `<b>Stalemate.</b> ${SIDE[live.turn ^ 1]} gets ¾ of the point, ${SIDE[live.turn]} ¼.` : '<b>Draw.</b> Stalemate: no legal move and no check.', material: '<b>Draw.</b> Neither side has enough pieces to mate.', repetition: '<b>Draw.</b> The same position came up three times.', fifty: '<b>Draw.</b> Fifty moves without a capture or pawn move.', agreed: '<b>Draw.</b> You both agreed.', given: w === null ? '<b>Draw.</b>' : `<b>${esc(who)}.</b>` }[why];
 }
 const moveNo = i => { const p = +G.start.split(' ')[5] || 1, b = G.start.split(' ')[1] === 'b' ? 1 : 0; return p + (i - 1 + b >> 1) + (T[i - 1].turn ? '...' : '.'); };
 function player(el, c) {
   const t = T[ply], caps = [0, 0, 0, 0, 0, 0]; for (let i = 1; i <= ply; i++) if (T[i].cap && T[i].cap >> 3 !== c) caps[T[i].cap & 7]++;
-  let sum = 0; for (let s = 0; s < 120; s++) { if (s & 0x88) { s += 7; continue; } const p = t.board[s]; if (p) sum += (p >> 3 === c ? 1 : -1) * WORTH[p & 7]; }
+  let sum = 0; for (const s of cells(t.board)) { const p = t.board[s]; sum += (p >> 3 === c ? 1 : -1) * WORTH[p & 7]; }
   let h = ''; for (const k of [1, 2, 3, 4, 5]) for (let i = 0; i < caps[k]; i++) h += Pieces.svg((c ^ 1) << 3 | k).replace('class="piece', `class="${i ? '' : 'gap '}piece`);
   const acc = reviewing && progress === null ? accuracy(c) : null;
   el.className = 'player' + (t.turn === c && !(G.over && ply === G.moves.length) ? ' turn' : '') + (job?.kind === 'play' && live.turn === c ? ' thinking' : '');
@@ -322,15 +337,21 @@ function player(el, c) {
   const html = `<span class="dot ${c ? 'b' : ''}"></span><span class="who">${esc(youAre(c))}</span><span class="think"><i></i><i></i><i></i></span>${online() && c !== G.side && link?.up ? `<span class="tag${G.net.here ? ' here' : ''}">${G.net.here ? 'here' : G.net.full ? 'away' : 'not joined'}</span>` : ''}` + (reviewing ? acc === null ? '' : `<span class="acc">Accuracy <b>${acc}%</b></span>` : `<span class="caps"${lost ? ` role="img" aria-label="Took ${lost}"` : ''}>${h}${sum > 0 ? `<b>+${sum}</b>` : ''}</span>`);
   if (el._h !== html) { el._h = html; el.innerHTML = html; }
 }
+// Whether a cell carries the number of its row and the letter of its file: the left edge and the bottom edge
+function edges(s, x, y) {
+  if (!G.hex) return [!x, y === 7];
+  const f = Hex.file(s), r = Hex.rank(s), side = flipped() ? f + 1 : f - 1;
+  return [side < 0 || side > 10 || (flipped() ? f >= 5 : f <= 5) && r >= Hex.long(side), flipped() ? r === Hex.long(f) - 1 : !r];
+}
 function paintBoard(h) {
-  const t = T[ply], u = ply ? G.moves[ply - 1] : null, a = u && square(u.slice(0, 2)), b = u && square(u.slice(2, 4)), hits = new Map(targets.map(m => [mTo(m), m]));
+  const t = T[ply], u = ply ? G.moves[ply - 1] : null, [a, b] = u ? R.squares(u) : [], hits = new Map(targets.map(m => [mTo(m), m]));
   for (const [s, el] of sqEls) {
     const [x, y] = xy(s), pc = t.board[s], go = pickedOn && hits.has(s);
-    el.style.left = x * 12.5 + '%'; el.style.top = y * 12.5 + '%';
-    el.className = 'sq' + ((s >> 4) + s & 1 ? '' : ' d') + (u && (s === a || s === b) ? ' last' : '') + (pickedOn && s === picked ? ' pick' : '') + (s === t.check ? ' check' : '') + (go ? pc || Chess.flag(hits.get(s)) === Chess.EP ? ' go hit' : ' go' : '');
-    const lab = (x ? '' : `<span class="r">${(s >> 4) + 1}</span>`) + (y < 7 ? '' : `<span class="f">${'abcdefgh'[s & 7]}</span>`);
+    el.style.left = x * cw + '%'; el.style.top = y * ch + '%';
+    el.className = 'sq' + shade(s) + (u && (s === a || s === b) ? ' last' : '') + (pickedOn && s === picked ? ' pick' : '') + (s === t.check ? ' check' : '') + (go ? pc || Chess.flag(hits.get(s)) === Chess.EP ? ' go hit' : ' go' : '');
+    const nm = R.name(s), [row, col] = G.hex && pc ? [] : edges(s, x, y), lab = (row ? `<span class="r">${nm.slice(1)}</span>` : '') + (col ? `<span class="f">${nm[0]}</span>` : '');
     if (el._l !== lab) { el._l = lab; el.innerHTML = lab; }
-    el.setAttribute('aria-label', `${sqName(s)}${pc ? `, ${SIDE[pc >> 3].toLowerCase()} ${NAMES[pc & 7]}` : ''}${go ? ', can move here' : ''}`); el.tabIndex = s === focusSq ? 0 : -1;
+    el.setAttribute('aria-label', `${nm}${pc ? `, ${SIDE[pc >> 3].toLowerCase()} ${NAMES[pc & 7]}` : ''}${go ? ', can move here' : ''}`); el.tabIndex = s === focusSq ? 0 : -1;
   }
   syncPieces(t.board, h);
   for (const e of els.values()) e.el.classList.remove('fell');
@@ -339,7 +360,7 @@ function paintBoard(h) {
   const best = reviewing && ply && G.review.best[ply - 1] && G.moves[ply - 1] !== G.review.best[ply - 1] && grade(ply) ? G.review.best[ply - 1] : null;
   arrows.innerHTML = hint ? arrow(hint) : best ? arrow(best) : '';
 }
-const sanOf = (i, u) => { const p = new Position(G.start); for (let k = 0; k < i; k++) p.make(p.find(G.moves[k])); return p.san(p.find(u)); };
+const sanOf = (i, u) => { const p = new R.Position(G.start); for (let k = 0; k < i; k++) p.make(p.find(G.moves[k])); return p.san(p.find(u)); };
 function paintStatus() {
   const n = G.moves.length, end = ply === n; let say = '', acts = '';
   if (reviewing) {
@@ -412,12 +433,12 @@ function endFinale() { if (!finale) return; clearTimeout(finale.t); finale.el.re
 function playFinale() {
   endFinale();
   const { winner: w, why } = G.over, mine = G.mode === 'two' ? null : w === G.side, win = w !== null && mine !== false, n = Math.ceil(G.moves.length / 2), mate = why === 'checkmate', el = document.createElement('div');
-  const rec = G.mode === 'cpu' && store.get('rec', {})[G.level], first = win && rec && rec[0] === 1 && G.counted;
-  const title = mate ? 'Checkmate' : w === null ? 'Draw' : mine === null ? `${SIDE[w]} wins` : win ? 'You win' : 'Game over', moves = `${n} move${n === 1 ? '' : 's'}`;
+  const rec = G.mode === 'cpu' && store.get('rec', {})[recKey(G)], first = win && rec && rec[0] === 1 && G.counted;
+  const title = mate ? 'Checkmate' : w === null ? G.hex && why === 'stalemate' ? 'Stalemate' : 'Draw' : mine === null ? `${SIDE[w]} wins` : win ? 'You win' : 'Game over', moves = `${n} move${n === 1 ? '' : 's'}`;
   const sub = w === null ? overText().replace(/<b>.*?<\/b> /, '') : why === 'resign' ? overText().replace(/<b>.*?<\/b> /, '') : mine === null ? `${esc(youAre(w))} wins in ${moves}` : G.mode === 'cpu' ? win ? `You beat level ${G.level} in ${moves}` : `Level ${G.level} wins in ${moves}` : win ? `You win in ${moves}` : `Your opponent wins in ${moves}`;
-  const lost = w === null ? live.kings[0] : live.kings[w ^ 1], low = xy(lost)[1] < 4;
+  const lost = w === null ? live.kings[0] : live.kings[w ^ 1], low = xy(lost)[1] < rows / 2 - .5;
   el.className = `finale ${low ? 'low' : 'high'}${win ? ' won' : ''}`;
-  el.innerHTML = `<svg class="beams" viewBox="0 0 8 8" aria-hidden="true">${mate ? matedBy().map(s => { const [a, b] = xy(s), [c, d] = xy(lost); return `<path pathLength="1" d="M${a + .5} ${b + .5}L${c + .5} ${d + .5}"/>`; }).join('') : ''}</svg>
+  el.innerHTML = `<svg class="beams" viewBox="${viewBox()}" aria-hidden="true">${mate ? matedBy().map(s => `<path pathLength="1" d="M${mid(s).join(' ')}L${mid(lost).join(' ')}"/>`).join('') : ''}</svg>
     <div class="band"><div class="kings">${w === null ? Pieces.svg(6) + Pieces.svg(14) : Pieces.svg(w << 3 | 6)}</div><div class="words"><strong>${title}</strong><span>${sub}</span>${first ? `<em>First win at this level</em>` : ''}</div><div class="fin-acts"></div></div>`;
   const wait = mate ? 1050 : 450; finale = { el, t: setTimeout(() => { el.classList.add('open'); sound(w === null ? 'end' : win ? 'win' : 'lose'); if (win) confetti(); paintStatus(); }, wait) };
   board.append(el); if (mate) { void board.offsetWidth; board.classList.add('hit'); }
@@ -456,27 +477,39 @@ const hide = () => { const d = sheet; sheet = null; d?.close(); };
 const seg = (a, now, l) => `<div class="seg">${l.map(([v, t, label]) => `<button data-a="${a}" data-v="${v}" aria-pressed="${String(v) === String(now)}"${label ? ` aria-label="${label}"` : ''}>${t}</button>`).join('')}</div>`;
 const press = (d, a, v) => d.querySelectorAll(`[data-a=${a}]`).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(v)));
 function newSheet() {
-  const note = () => { const r = store.get('rec', {})[S.level]; return `<b>${LEVELS[S.level - 1]}.</b> <span>${r ? `${r[0]} won, ${r[1]} drawn, ${r[2]} lost` : 'Not played yet'}</span>`; };
-  const d = show('New game', `${seg('mode', S.mode, [['cpu', 'Computer'], ['two', 'Same phone'], ['net', 'Online']])}
+  const note = () => { const r = store.get('rec', {})[recKey(S)]; return `<b>${LEVELS[S.level - 1]}.</b> <span>${r ? `${r[0]} won, ${r[1]} drawn, ${r[2]} lost` : 'Not played yet'}</span>`; };
+  const d = show('New game', `${seg('hex', S.hex, [['false', SHAPE[0] + 'Square'], ['true', SHAPE[1] + 'Hexagon']])}<div style="height:8px"></div>${seg('mode', S.mode, [['cpu', 'Computer'], ['two', 'Same phone'], ['net', 'Online']])}
     <div id="lvOpts"><h3>Level</h3>${seg('level', S.level, LEVELS.map((n, i) => [i + 1, i + 1, `Level ${i + 1}, ${n}`]))}<p class="note" id="lvNote">${note()}</p></div>
     <div id="sideOpts"><h3>You play</h3>${seg('side', S.side, [['w', Pieces.svg(6) + 'White'], ['r', 'Random'], ['b', Pieces.svg(14) + 'Black']])}</div>
     <p class="note" id="twoNote">Pass the phone, or lay it between you. Settings can turn the board after each move.</p>
     <p class="note" id="netNote">You get a link to send to your friend. Each of you plays on your own phone.</p>
+    <button class="how" data-a="how">How the hexagon is played</button>
     <button class="big" data-a="start">Start</button><button class="big second" data-a="join" id="joinBtn">Join with a link</button>`, (a, v, d) => {
-    if (a === 'join') return codeSheet();
-    if (a === 'start') { hide(); wake(); const side = S.mode === 'two' ? 0 : S.side === 'r' ? Math.random() * 2 | 0 : S.side === 'b' ? 1 : 0; if (S.mode === 'net') return newOnline(side); return start({ mode: S.mode, level: S.level, side, flip: side === 1 }); }
-    S[a] = a === 'level' ? +v : v; saveSet(); press(d, a, v); sync(d);
+    if (a === 'join') return codeSheet(); if (a === 'how') return howSheet(newSheet);
+    if (a === 'start') { hide(); wake(); const side = S.mode === 'two' ? 0 : S.side === 'r' ? Math.random() * 2 | 0 : S.side === 'b' ? 1 : 0; if (S.mode === 'net') return newOnline(side); return start({ mode: S.mode, hex: S.hex, level: S.level, side, flip: side === 1 }); }
+    S[a] = a === 'level' ? +v : a === 'hex' ? v === 'true' : v; saveSet(); press(d, a, v); sync(d);
   });
-  const sync = d => { d.querySelector('#lvOpts').hidden = S.mode !== 'cpu'; d.querySelector('#sideOpts').hidden = S.mode === 'two'; d.querySelector('#twoNote').hidden = S.mode !== 'two'; d.querySelector('#netNote').hidden = d.querySelector('#joinBtn').hidden = S.mode !== 'net'; d.querySelector('[data-a=start]').textContent = S.mode === 'net' ? 'Make a link' : 'Start'; d.querySelector('#lvNote').innerHTML = note(); };
+  const sync = d => { d.querySelector('.how').hidden = !S.hex; d.querySelector('#lvOpts').hidden = S.mode !== 'cpu'; d.querySelector('#sideOpts').hidden = S.mode === 'two'; d.querySelector('#twoNote').hidden = S.mode !== 'two'; d.querySelector('#netNote').hidden = d.querySelector('#joinBtn').hidden = S.mode !== 'net'; d.querySelector('[data-a=start]').textContent = S.mode === 'net' ? 'Make a link' : 'Start'; d.querySelector('#lvNote').innerHTML = note(); };
   sync(d);
+}
+const SHAPE = [ic('<rect x="4" y="4" width="16" height="16" rx="2"/>'), ic('<path d="M7.500 4h9L21 12l-4.500 8h-9L3 12z"/>')];
+function howSheet(back) {
+  show('The hexagon', `<div class="rules">
+    <p>This is Gliński’s hexagonal chess. The board has 91 cells in three colors, and each side has three bishops and nine pawns.</p>
+    <ul><li>${Pieces.svg(4)}<span>The rook goes straight through the sides of its cell, in six directions.</span></li>
+    <li>${Pieces.svg(3)}<span>The bishop goes out through the corners and stays on its color, in six directions.</span></li>
+    <li>${Pieces.svg(5)}<span>The queen goes like a rook or a bishop. The king does too, one step at a time. There is no castling.</span></li>
+    <li>${Pieces.svg(2)}<span>The knight goes two steps like a rook, then one step to the side. It jumps over pieces.</span></li>
+    <li>${Pieces.svg(1)}<span>The pawn goes straight ahead, and may go two from a cell where one of its pawns starts. It takes one step forward to either side. At the end of its file it turns into another piece.</span></li></ul>
+    <p>Checkmate wins. Stalemate isn’t quite a draw: whoever gives it gets ¾ of the point.</p></div>${back ? '<button class="big" data-a="back">Back</button>' : ''}`, a => { if (a === 'back') back(); });
 }
 function menuSheet() {
   const n = G.moves.length, row = (a, i, t, sub = '', off) => `<button class="row" data-a="${a}"${off ? ' disabled' : ''}>${i}<span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
   const canReview = n && (G.over || G.mode === 'two');
   show('Chess', `<div class="list">${row('review', I.chart, 'Review this game', canReview ? '' : n ? 'When the game is over' : '', !canReview)}${row('flip', I.flip, 'Turn the board')}${online() && !G.over ? G.net.full ? row('draw', I.shake, 'Offer a draw', '', !link?.up || !!G.net.offer) : row('invite', I.share, 'Send the link again') : ''}${G.over || G.net?.gone ? '' : row('resign', I.flag, 'Resign', '', !n)}</div>
     <div class="list">${row('past', I.clock, 'Past games')}${row('copy', I.copy, 'Copy game', 'As PGN, for other chess apps', !n)}${row('paste', I.paste, 'Open a game', 'Paste a PGN or a FEN position')}</div>
-    <div class="list">${row('set', I.gear, 'Settings')}<a class="row" href="/">${I.home}<span class="t">dorrance.me</span></a></div>`, a => {
-    if (a === 'past') return pastSheet(); if (a === 'paste') return pasteSheet(); if (a === 'set') return setSheet(); if (a === 'invite') return inviteSheet();
+    <div class="list">${G.hex ? row('how', SHAPE[1], 'How the hexagon is played') : ''}${row('set', I.gear, 'Settings')}<a class="row" href="/">${I.home}<span class="t">dorrance.me</span></a></div>`, a => {
+    if (a === 'past') return pastSheet(); if (a === 'paste') return pasteSheet(); if (a === 'set') return setSheet(); if (a === 'how') return howSheet(); if (a === 'invite') return inviteSheet();
     if (a === 'resign') return show('Resign this game?', `<p class="empty">${G.mode === 'cpu' ? 'It counts as a loss.' : G.mode === 'net' ? 'Your opponent wins.' : `${SIDE[live.turn ^ 1]} wins.`}</p><button class="big" data-a="yes">Resign</button>`, () => { hide(); resign(); });
     hide(); if (a === 'flip') { G.flip = !G.flip; save(); paint(); } if (a === 'review') review(); if (a === 'copy') copyGame(); if (a === 'draw') link?.send({ t: 'offer', kind: 'draw' });
   });
@@ -484,7 +517,7 @@ function menuSheet() {
 const resultOf = g => g.over ? g.over.winner === null ? '1/2-1/2' : g.over.winner ? '0-1' : '1-0' : '*';
 async function copyGame() {
   const who = c => G.mode === 'net' ? youAre(c) : G.mode === 'cpu' ? c === G.side ? 'You' : `Computer level ${G.level}` : G.names?.[c] || SIDE[c], d = new Date(G.date), p = n => String(n).padStart(2, '0');
-  const text = Chess.toPgn({ ...G, result: resultOf(G), tags: { Event: 'Game on dorrance.me', Date: `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())}`, White: who(0), Black: who(1) } });
+  const text = R.toPgn({ ...G, result: resultOf(G), tags: { Event: 'Game on dorrance.me', Date: `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())}`, White: who(0), Black: who(1) } });
   try { await navigator.clipboard.writeText(text); toast('Game copied'); } catch { show('Copy game', `<textarea readonly>${esc(text)}</textarea>`); sheet.querySelector('textarea').select(); }
 }
 function pasteSheet() {
@@ -492,16 +525,17 @@ function pasteSheet() {
     const t = d.querySelector('#pgn').value.trim(), err = m => d.querySelector('.err').textContent = m;
     if (!t) return err('Paste a game first.');
     try {
-      let g; if (/^\S+\/\S+\/\S+\/\S+\/\S+\/\S+\/\S+\/\S+(\s|$)/.test(t)) { const bad = Chess.fenProblem(t); if (bad) return err(bad); g = { start: new Position(t).fen(), moves: [], result: null, tags: {} }; } else g = Chess.fromPgn(t);
+      let g; const fen = /^\S+(\/\S+){7,}(\s|$)/.test(t), P = (fen ? t.split(/\s/)[0].split('/').length === 11 : /^\s*\[Variant\s+"[^"]*(gli|hex)/im.test(t)) ? Hex : Chess;
+      if (fen) { const bad = P.fenProblem(t); if (bad) return err(bad); g = { start: new P.Position(t).fen(), moves: [], result: null, tags: {} }; } else g = P.fromPgn(t);
       const nm = [g.tags.White, g.tags.Black].map(x => x && x !== '?' ? x.slice(0, 40) : null), w = { '1-0': 0, '0-1': 1, '1/2-1/2': null }[g.result];
-      hide(); const pos = new Position(g.start); g.moves.forEach(u => pos.make(pos.find(u)));
-      start({ mode: 'two', start: g.start, moves: g.moves, names: nm[0] || nm[1] ? nm : null, over: pos.result() || (w === undefined ? null : { winner: w, why: 'given' }) }); archive();
+      hide(); const pos = new P.Position(g.start); g.moves.forEach(u => pos.make(pos.find(u)));
+      start({ mode: 'two', hex: P === Hex, start: g.start, moves: g.moves, names: nm[0] || nm[1] ? nm : null, over: pos.result() || (w === undefined ? null : { winner: w, why: 'given' }) }); archive();
     } catch (e) { err(e.message); }
   });
 }
 function pastSheet() {
   const l = store.get('games', []).filter(g => g.id !== G.id), say = g => !g.over ? 'Not finished' : g.over.winner === null ? 'Draw' : g.mode !== 'two' ? g.over.winner === g.side ? 'You won' : 'You lost' : `${g.names?.[g.over.winner] || SIDE[g.over.winner]} won`;
-  show('Past games', l.length ? `<div class="list">${l.map(g => `<div class="row" style="padding:0"><button class="row" style="border:0" data-a="open" data-v="${esc(g.id)}"><span class="t">${esc(say(g))}<small>${esc(g.mode === 'net' ? 'Online' : g.mode === 'cpu' ? `Level ${g.level}` : g.names ? `${g.names[0] || 'White'} and ${g.names[1] || 'Black'}` : 'Two players')}, ${Math.ceil(g.moves.length / 2)} move${Math.ceil(g.moves.length / 2) === 1 ? '' : 's'}, ${new Date(g.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></span></button><button class="x" style="margin:0 4px" data-a="del" data-v="${esc(g.id)}" aria-label="Delete">${I.bin.replace('<svg', '<svg fill="none" stroke-linejoin="round"')}</button></div>`).join('')}</div>` : '<p class="empty">Games you finish or leave are kept here, up to 60.</p>', (a, v) => {
+  show('Past games', l.length ? `<div class="list">${l.map(g => `<div class="row" style="padding:0"><button class="row" style="border:0" data-a="open" data-v="${esc(g.id)}"><span class="t">${esc(say(g))}<small>${esc(g.mode === 'net' ? 'Online' : g.mode === 'cpu' ? `Level ${g.level}` : g.names ? `${g.names[0] || 'White'} and ${g.names[1] || 'Black'}` : 'Two players')}${g.hex ? ', hexagon' : ''}, ${Math.ceil(g.moves.length / 2)} move${Math.ceil(g.moves.length / 2) === 1 ? '' : 's'}, ${new Date(g.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></span></button><button class="x" style="margin:0 4px" data-a="del" data-v="${esc(g.id)}" aria-label="Delete">${I.bin.replace('<svg', '<svg fill="none" stroke-linejoin="round"')}</button></div>`).join('')}</div>` : '<p class="empty">Games you finish or leave are kept here, up to 60.</p>', (a, v) => {
     const all = store.get('games', []);
     if (a === 'del') { store.set('games', all.filter(g => g.id !== v)); return pastSheet(); }
     const g = all.find(g => g.id === v); if (g.net && g.over) g.net.old = true; hide(); archive(); clearTimeout(cpuTimer); open(g); save(); paint(); cpu();
@@ -541,8 +575,8 @@ addEventListener('resize', () => paintMoves());
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => theme());
 
 /* Start */
-document.documentElement.dataset.board = S.board; theme(); buildBoard();
-{ const g = store.get('game', null); try { open(g && Array.isArray(g.moves) ? { ...blank(), ...g } : blank({ mode: S.mode === 'two' ? 'two' : 'cpu', level: S.level })); } catch { open(blank()); } }
+document.documentElement.dataset.board = S.board; theme();
+{ const g = store.get('game', null); try { open(g && Array.isArray(g.moves) ? { ...blank(g), ...g } : blank({ mode: S.mode === 'two' ? 'two' : 'cpu', level: S.level })); } catch { open(blank({})); } }
 paint(); cpu();
 { const id = Online.code(new URLSearchParams(location.search).get('g') || ''); if (location.search) history.replaceState(null, '', location.pathname); if (id) joinSheet(id); }
 if ('serviceWorker' in navigator) {

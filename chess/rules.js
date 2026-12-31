@@ -29,6 +29,7 @@ const uci = m => name(from(m)) + name(to(m)) + (promo(m) ? LETTERS[promo(m)].toL
 
 class Position {
   constructor(fen) {
+    this.stale = 0;   // what a stalemate is worth to the side that can't move, for the engine
     this.board = new Uint8Array(128);
     this.kings = [0, 0];
     this.load(fen || START);
@@ -174,7 +175,10 @@ class Position {
   }
   unmakeNull() { const u = this.undoStack.pop(); this.turn ^= 1; this.ep = u.ep; this.half = u.half; this.h1 = u.h1; this.h2 = u.h2; }
   moves() { return this.pseudo().filter(m => { if (!this.make(m)) return false; this.unmake(); return true; }); }
-  find(text) { return this.moves().find(m => uci(m) === text); }
+  // hex.js builds on this class and has its own names for the cells
+  uci(m) { return uci(m); }
+  name(s) { return name(s); }
+  find(text) { return this.moves().find(m => this.uci(m) === text); }
   // How often this position has been on the board since the last capture or pawn move, this time included
   repeats() {
     let n = 1; const st = this.undoStack;
@@ -207,12 +211,12 @@ class Position {
     if (flag(m) === CASTLE) s = t > f ? 'O-O' : 'O-O-O';
     else {
       const cap = this.board[t] || flag(m) === EP;
-      if (p === P) s = (cap ? 'abcdefgh'[f & 7] + 'x' : '') + name(t) + (promo(m) ? '=' + LETTERS[promo(m)] : '');
+      if (p === P) s = (cap ? this.name(f)[0] + 'x' : '') + this.name(t) + (promo(m) ? '=' + LETTERS[promo(m)] : '');
       else {
         const twins = this.moves().filter(x => to(x) === t && from(x) !== f && (this.board[from(x)] & 7) === p).map(from);
         let who = '';
-        if (twins.length) who = !twins.some(x => (x & 7) === (f & 7)) ? name(f)[0] : !twins.some(x => x >> 4 === f >> 4) ? name(f)[1] : name(f);
-        s = LETTERS[p] + who + (cap ? 'x' : '') + name(t);
+        if (twins.length) { const me = this.name(f), l = twins.map(x => this.name(x)); who = !l.some(x => x[0] === me[0]) ? me[0] : !l.some(x => x.slice(1) === me.slice(1)) ? me.slice(1) : me; }
+        s = LETTERS[p] + who + (cap ? 'x' : '') + this.name(t);
       }
     }
     this.make(m);
@@ -222,12 +226,12 @@ class Position {
   }
   // Reads a move written by a person or another program: e4, Nf3, exd8=Q+, 0-0, e2e4
   parse(text) {
-    const clean = s => s.replace(/0/g, 'O').replace(/[+#x=!?.\-:]/g, '');
+    const clean = s => s.replace(/^0-?0(-?0)?/, (_, l) => l ? 'OOO' : 'OO').replace(/[+#x=!?.\-:]/g, '');
     const w = clean(text), list = this.moves();
-    return list.find(m => clean(this.san(m)) === w) ?? list.find(m => uci(m) === text.toLowerCase().replace('-', ''))
+    return list.find(m => clean(this.san(m)) === w) ?? list.find(m => this.uci(m) === text.toLowerCase().replace('-', ''))
       // a file or rank too many, as some programs write (Ngf3 when Nf3 is enough)
-      ?? (() => { const x = /^([NBRQK])([a-h]?[1-8]?)([a-h][1-8])$/.exec(w); if (!x) return undefined;
-        const c = list.filter(m => LETTERS[this.board[from(m)] & 7] === x[1] && name(to(m)) === x[3] && [...x[2]].every(q => name(from(m)).includes(q))); return c.length === 1 ? c[0] : undefined; })();
+      ?? (() => { const x = /^([NBRQK])([a-l]?\d*)([a-l]\d+)$/.exec(w); if (!x) return undefined;
+        const c = list.filter(m => LETTERS[this.board[from(m)] & 7] === x[1] && this.name(to(m)) === x[3] && [...x[2]].every(q => this.name(from(m)).includes(q))); return c.length === 1 ? c[0] : undefined; })();
   }
 }
 
@@ -243,9 +247,12 @@ function fenProblem(fen) {
   return null;
 }
 
+// Reading and writing games, for these rules (R) or the hexagon's
+const pgnFor = R => {
 function toPgn({ start, moves, tags, result }) {
-  const pos = new Position(start), out = [];
-  if (start && start !== START) tags = { ...tags, SetUp: '1', FEN: start };
+  const pos = new R.Position(start), out = [];
+  if (R.VARIANT) tags = { ...tags, Variant: R.VARIANT };
+  if (start && start !== R.START) tags = { ...tags, SetUp: '1', FEN: start };
   moves.forEach((u, i) => {
     const m = pos.find(u);
     if (!pos.turn) out.push(pos.full + '.'); else if (!i) out.push(pos.full + '...');
@@ -263,20 +270,24 @@ function fromPgn(text) {
   text = text.replace(/^\uFEFF/, '').replace(/^\s*\[(\w+)\s+"((?:\\.|[^"\\])*)"\]\s*$/gm, (_, k, v) => { if (!(k in tags)) tags[k] = v.replace(/\\(.)/g, '$1'); return ''; });
   text = text.replace(/\{[^}]*\}/g, ' ').replace(/;.*$/gm, ' ').replace(/\$\d+/g, ' ');
   while (/\([^()]*\)/.test(text)) text = text.replace(/\([^()]*\)/g, ' ');
-  if (tags.FEN) { const bad = fenProblem(tags.FEN); if (bad) throw new Error(bad); }
-  const start = tags.FEN || START, pos = new Position(start), moves = [];
+  if (tags.FEN) { const bad = R.fenProblem(tags.FEN); if (bad) throw new Error(bad); }
+  const start = tags.FEN || R.START, pos = new R.Position(start), moves = [];
   let result = null;
   for (let w of text.split(/\s+/)) {
     if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(w)) { result = w; break; }
     w = w.replace(/^\d+\.+/, ''); if (!w || /^(\d+|\.+|[!?]+|e\.p\.)$/.test(w)) continue;
     const m = pos.parse(w);
     if (m === undefined) throw new Error(`Can’t read “${w.slice(0, 20)}” at move ${pos.full}.`);
-    moves.push(uci(m)); pos.make(m);
+    moves.push(R.uci(m)); pos.make(m);
   }
   if (!moves.length && !tags.FEN) throw new Error('There are no chess moves in that text.');
   return { start, moves, tags, result };
 }
+return { toPgn, fromPgn };
+};
 
-const Chess = { Position, START, LETTERS, from, to, promo, flag, uci, name, square, fenProblem, toPgn, fromPgn, CASTLE, EP };
+const squares = u => u.match(/[a-l]\d+/g).map(square);   // the two squares of a move like e2e4
+const Chess = { Position, START, LETTERS, mk, from, to, promo, flag, uci, name, square, squares, fenProblem, pgnFor, CASTLE, EP, DOUBLE, KEYS: { ZE1, ZE2, ZT1, ZT2 } };
+Object.assign(Chess, pgnFor(Chess));
 if (typeof module !== 'undefined' && module.exports) module.exports = Chess; else root.Chess = Chess;
 })(typeof self !== 'undefined' ? self : globalThis);

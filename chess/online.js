@@ -3,8 +3,8 @@
 (function (root) {
 'use strict';
 const API = '/api/chess', LINK = /(?:^|[?&/#=\s])([a-km-z2-9]{8})\/?$/;
-async function create(side) {
-  const r = await fetch(API, { method: 'POST', body: JSON.stringify({ side }) });
+async function create(side, hex) {
+  const r = await fetch(API, { method: 'POST', body: JSON.stringify({ side, hex }) });
   if (!r.ok) throw new Error('status ' + r.status);
   const g = await r.json(); if (!g.id || !g.key) throw new Error('answer'); return g;
 }
@@ -21,7 +21,7 @@ function connect(id, key, on) {
     clearTimeout(timer); if (ws || ended) return; first = true;
     ws = new WebSocket(`${location.protocol === 'http:' ? 'ws' : 'wss'}://${location.host}${API}/${id}`);
     late = setTimeout(lost, 10000);
-    ws.onopen = () => { ws.send(JSON.stringify({ t: 'hello', ...(key && { key }) })); beat = setInterval(ping, 25000); };
+    ws.onopen = () => { ws.send(JSON.stringify({ t: 'hello', hex: true, ...(key && { key }) })); beat = setInterval(ping, 25000); };
     ws.onmessage = e => { clearTimeout(late); if (e.data === 'pong') return; let m; try { m = JSON.parse(e.data); } catch { return; } tries = 0; status(true); const f = first; if (m.t === 'state') first = false; if (m.t === 'gone') close(); on.message(m, f); };
     ws.onclose = ws.onerror = lost;
   }

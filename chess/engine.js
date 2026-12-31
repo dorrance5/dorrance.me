@@ -32,7 +32,8 @@ const pawns = [new Uint8Array(10), new Uint8Array(10)], low = [new Uint8Array(10
 const DIAG = [17, 15, -17, -15], ORTHO = [1, -1, 16, -16];
 
 // Hundredths of a pawn, from the side to move
-function evaluate(pos) {
+const evaluate = pos => pos.hex ? hexEval(pos) : squareEval(pos);
+function squareEval(pos) {
   const b = pos.board;
   let mg = 0, eg = 0, phase = 0, wb = 0, bb = 0;
   for (let c = 0; c < 2; c++) { pawns[c].fill(0); low[c].fill(9); high[c].fill(0); }
@@ -76,6 +77,43 @@ function evaluate(pos) {
     }
   }
   v = v * (100 - Math.min(pos.half, 100) / 2) / 100 | 0;   // no progress is worth less, so it doesn't shuffle
+  return (pos.turn ? -v : v) + 8;
+}
+
+/* The hexagon (hex.js). A bishop there sees only a third of the cells and a knight has twelve moves, so the knight is worth
+   more. All pawns start six steps from the end. LEFT: bonus by the steps a pawn still has to go. */
+const H = root.Hex || (typeof require === 'function' ? require('./hex.js') : null);
+const H_MG = [0, 85, 370, 310, 500, 1040, 0], H_EG = [0, 105, 340, 310, 540, 1000, 0], LEFT = [0, 130, 85, 50, 26, 11, 2, 0, 0, 0, 0], HP = new Int16Array(2048), HE = new Int16Array(2048);
+for (const s of H.CELLS) for (let c = 0; c < 2; c++) for (let t = 1; t <= 6; t++) {
+  const d = H.dist(s, H.MID), left = H.left(s, c), back = left > 6 ? 0 : 7 - left, sign = c ? -1 : 1, i = (c << 3 | t) << 7 | s;
+  HP[i] = sign * (H_MG[t] + [0, 14 - 4 * Math.abs(H.file(s) - 5) + (LEFT[left] >> 2), 24 - 11 * d, 8 - 4 * d, 0, 6 - 3 * d, 10 * d - 14 * back][t]);
+  HE[i] = sign * (H_EG[t] + [0, LEFT[left], 16 - 9 * d, 6 - 3 * d, 0, 12 - 6 * d, 30 - 13 * d][t]);
+}
+const hp = [new Uint8Array(16), new Uint8Array(16)];
+function hexEval(pos) {
+  const b = pos.board, cells = H.CELLS, n = [0, 0]; let mg = 0, eg = 0, phase = 0;
+  for (let i = 0; i < 91; i++) {
+    const s = cells[i], p = b[s]; if (!p) continue;
+    const t = p & 7, c = p >> 3, sign = c ? -1 : 1;
+    mg += HP[p << 7 | s]; eg += HE[p << 7 | s]; phase += PHASE[t];
+    if (t === 1) hp[c][n[c]++] = s;
+    else if (t === 3 || t === 4) {
+      const rays = t === 3 ? H.DIAG[s] : H.ORTHO[s]; let k = 0;
+      for (let j = 0; j < rays.length; j++) { const r = rays[j]; for (let q = 0; q < r.length; q++) { k++; if (b[r[q]]) break; } }
+      mg += sign * (k - 7) * 3; eg += sign * (k - 7) * 4;
+    } else if (t === 6) {   // friends next to the king
+      const r = H.KING[s]; let k = 0; for (let j = 0; j < r.length; j++) if (b[r[j]] && b[r[j]] >> 3 === c) k++; mg += sign * Math.min(k, 5) * 7;
+    }
+  }
+  for (let c = 0; c < 2; c++) for (let i = 0; i < n[c]; i++) {   // passed: no enemy pawn ahead on its file or beside it
+    const s = hp[c][i], f = H.file(s), h = H.height(s), e = c ^ 1; let free = true;
+    for (let j = 0; j < n[e] && free; j++) { const q = hp[e][j]; if (Math.abs(H.file(q) - f) < 2 && (c ? H.height(q) < h : H.height(q) > h)) free = false; }
+    if (free) { const w = 12 + LEFT[H.left(s, c)] * 3 / 4 | 0; mg += (c ? -1 : 1) * (w >> 2); eg += (c ? -1 : 1) * w; }
+  }
+  if (phase > 26) phase = 26;
+  let v = (mg * phase + eg * (26 - phase)) / 26 | 0;
+  if (phase < 10 && (v > 350 || v < -350)) { const w = v > 0 ? 0 : 1; if (!n[w ^ 1]) v += (w ? -1 : 1) * (H.dist(pos.kings[w ^ 1], H.MID) * 14 + (10 - H.dist(pos.kings[0], pos.kings[1])) * 7); }
+  v = v * (100 - Math.min(pos.half, 100) / 2) / 100 | 0;
   return (pos.turn ? -v : v) + 8;
 }
 
@@ -178,17 +216,17 @@ function search(pos, depth, alpha, beta, ply, nullOk) {
     }
     if (calm) tried.push(id);
   }
-  if (!legal) return check ? -MATE + ply : 0;
+  if (!legal) return check ? -MATE + ply : pos.stale;
   ttKey[slot] = pos.h2; ttMove[slot] = best; ttInfo[slot] = toTT(top, ply) << 16 | Math.min(depth, 200) << 2 | (top >= beta ? 2 : top > a0 ? 1 : 3);
   return top;
 }
-function hasPieces(pos) { const c = pos.turn << 3; for (let s = 0; s < 120; s++) { if (s & 0x88) { s += 7; continue; } const p = pos.board[s]; if (p >> 3 << 3 === c && (p & 7) > 1 && (p & 7) < 6) return true; } return false; }
+function hasPieces(pos) { const c = pos.turn << 3; for (let s = 0; s < 121; s++) { const p = pos.board[s]; if (p && p >> 3 << 3 === c && (p & 7) > 1 && (p & 7) < 6) return true; } return false; }
 
 function line(pos, first, max) {   // the moves it expects, read back from the table
   const out = [first]; let made = 0; pos.make(first); made++;
   while (out.length < max) { const slot = pos.h1 & TT - 1, m = ttKey[slot] === pos.h2 ? ttMove[slot] : 0; if (!m || pos.repeats() > 1 || !pos.moves().includes(m)) break; out.push(m); pos.make(m); made++; }
   while (made--) pos.unmake();
-  return out.map(C.uci);
+  return out.map(m => pos.uci(m));
 }
 // The best move it finds in `time` ms (or to `depth`): { move, score, depth, nodes, line }. The score is from the side to move.
 function think(pos, { time = 1000, depth = 60 } = {}) {
@@ -210,7 +248,7 @@ function think(pos, { time = 1000, depth = 60 } = {}) {
     if (Math.abs(score) > MATE - 500 && rootDepth > MATE - Math.abs(score) + 2) break;
     if (now() - t0 > time * .6) break;
   }
-  return { move: C.uci(best), score, depth: done, nodes, line: line(pos, best, 8) };
+  return { move: pos.uci(best), score, depth: done, nodes, line: line(pos, best, 8) };
 }
 
 // How each level plays. noise: how far (hundredths of a pawn) it may misjudge a move. slip: how often it doesn't look at the reply.
@@ -236,7 +274,7 @@ function play(pos, level, random = Math.random) {
     v += gauss() * L.noise; if (promote && promote !== 5) v -= 500;
     if (v > top) { top = v; best = m; }
   }
-  return { move: best === null ? null : C.uci(best), score: top | 0 };
+  return { move: best === null ? null : pos.uci(best), score: top | 0 };
 }
 const reset = () => { ttKey.fill(0); ttInfo.fill(0); ttMove.fill(0); history.fill(0); };
 const Engine = { think, play, evaluate, reset, LEVELS, MATE };

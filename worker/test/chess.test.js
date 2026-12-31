@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import { chess, ChessGame } from '../chess.js';
 
 globalThis.WebSocketRequestResponsePair ??= class {};
-async function game(side = 0) {
+async function game(side = 0, hex) {
   const store = new Map(), socks = []; let alarm = null;
   const ctx = { setWebSocketAutoResponse() {}, blockConcurrencyWhile: f => f(), getWebSockets: () => socks.filter(s => s.open),
     storage: { get: async k => structuredClone(store.get(k)), put: async (k, v) => void store.set(k, structuredClone(v)), setAlarm: async t => void (alarm = t), deleteAll: async () => store.clear() } };
   let g = new ChessGame(ctx); await 0;
-  await g.fetch(new Request('https://game/new', { method: 'POST', body: JSON.stringify({ key: 'maker', side }) }));
+  await g.fetch(new Request('https://game/new', { method: 'POST', body: JSON.stringify({ key: 'maker', side, hex }) }));
   const sock = () => { const s = { open: true, a: { p: -1 }, got: [], send: m => s.got.push(JSON.parse(m)), close: () => { s.open = false; }, serializeAttachment: a => { s.a = a; }, deserializeAttachment: () => s.a,
     say: async m => { await g.webSocketMessage(s, JSON.stringify(m)); return s.got.at(-1); }, get last() { return s.got.at(-1); } }; socks.push(s); return s; };
   return { sock, store, alarm: () => alarm, get g() { return g; }, sleep: async () => { g = new ChessGame(ctx); await 0; await 0; } };
@@ -24,12 +24,19 @@ const play = async (w, k, list) => { let n = 0; for (const m of list.split(' '))
 test('the maker sits, a guest sees the free seat, joins, and a third is turned away', async () => {
   const t = await game(1), a = t.sock(), b = t.sock(), c = t.sock();
   assert.deepEqual([(await a.say({ t: 'hello', key: 'maker' })).you, a.last.full], [1, false]);
-  assert.deepEqual(await b.say({ t: 'hello' }), { t: 'open', free: 0 });
+  assert.deepEqual(await b.say({ t: 'hello' }), { t: 'open', hex: false, free: 0 });
   assert.equal(t.g.g.keys[1], null, 'looking does not take the seat');
   assert.equal((await b.say({ t: 'join' })).you, 0); assert.equal(a.last.full && a.last.here, true);
   assert.equal((await c.say({ t: 'hello' })).free, null); assert.equal((await c.say({ t: 'join' })).free, null);
   assert.ok(!JSON.stringify(a.got).includes(t.g.g.keys[1]), 'no player sees the other key');
   await c.say({ t: 'move', n: 0, m: 'e2e4' }); assert.equal(t.g.g.moves.length, 0);
+});
+test('a game on the hexagon', async () => {
+  const t = await game(0, true), a = t.sock(), b = t.sock(); await a.say({ t: 'hello', key: 'maker', hex: true });
+  assert.equal((await b.say({ t: 'hello' })).free, null, 'an older page is not let in');
+  assert.deepEqual(await b.say({ t: 'hello', hex: true }), { t: 'open', hex: true, free: 1 }); await b.say({ t: 'join' }); assert.equal(b.last.hex, true);
+  await play(a, b, 'f5f6 b7b5 f1l4'); assert.equal(t.g.g.moves.length, 2, 'the bishop is blocked'); assert.equal(a.last.force, true);
+  await t.sleep(); await a.say({ t: 'move', n: 2, m: 'd1f4' }); assert.deepEqual(b.last.moves, ['f5f6', 'b7b5', 'd1f4']);
 });
 test('moves reach both, wrong ones come back', async () => {
   const { t, w, k } = await pair(1);
@@ -74,7 +81,7 @@ test('a game is deleted a day after its last move', async () => {
 test('the routes', async () => {
   const made = [], env = { CHESS: { idFromName: n => n, get: n => ({ fetch: async (u, o) => { made.push([n, o && JSON.parse(o.body)]); return new Response('ok'); } }) } };
   const go = (m, p, body, h) => { const r = new Request('https://dorrance.me/api/chess' + p, { method: m, body, headers: h }); return chess(r, env, new URL(r.url)); };
-  const r = await (await go('POST', '', '{"side":1}')).json(); assert.match(r.id, /^[a-km-z2-9]{8}$/); assert.equal(made[0][0], r.id); assert.deepEqual(made[0][1], { key: r.key, side: 1 });
+  const r = await (await go('POST', '', '{"side":1}')).json(); assert.match(r.id, /^[a-km-z2-9]{8}$/); assert.equal(made[0][0], r.id); assert.deepEqual(made[0][1], { key: r.key, side: 1, hex: false });
   assert.equal((await go('GET', '')).status, 405); assert.equal((await go('POST', '', 'x')).status, 400); assert.equal((await go('GET', '/abc')).status, 404); assert.equal((await go('GET', '/' + r.id)).status, 426);
   assert.equal((await chess(new Request('https://x/api/chess'), {}, new URL('https://x/api/chess'))).status, 503);
 });

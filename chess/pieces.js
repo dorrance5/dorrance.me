@@ -12,7 +12,7 @@ const P = {
 };
 const sprite = '<svg width="0" height="0" style="position:absolute" aria-hidden="true">' + Object.entries(P).map(([k, v]) => `<symbol id="p${k}" viewBox="0 0 100 100"><g class="pc">${v}</g></symbol>`).join('') + '</svg>';
 // piece as in rules.js: 1 to 6, black adds 8
-const svg = p => `<svg class="piece ${p >> 3 ? 'black' : 'white'}" viewBox="0 0 100 100" aria-hidden="true"><use href="#p${p & 7}"/></svg>`;
+const svg = p => `<svg class="piece ${p >> 3 ? 'black' : 'white'} p${p & 7}" viewBox="0 0 100 100" aria-hidden="true"><use href="#p${p & 7}"/></svg>`;
 const Pieces = { P, sprite, svg };
 if (typeof module !== 'undefined' && module.exports) module.exports = Pieces; else root.Pieces = Pieces;
 })(typeof self !== 'undefined' ? self : globalThis);

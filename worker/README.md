@@ -45,7 +45,7 @@ comment at the top of `meals.js` lists the routes and the error codes.
 
 The routes are `dorrance.me/api/chess` and `/api/chess/ID` (a WebSocket). Each game is one Durable Object, class
 `ChessGame` in `chess.js`; `wrangler.toml` makes it on the first deploy. The comment at the top of `chess.js` lists the
-messages. It imports `../chess/rules.js`, so a change to that file also needs a Worker deploy.
+messages. It imports `../chess/rules.js` and `../chess/hex.js`, so a change to either also needs a Worker deploy.
 
 Run the checks with `node --test worker/test/*.test.js`. A change to this folder goes live only with
 `npx wrangler deploy`. A push to `main` does not deploy the Worker.

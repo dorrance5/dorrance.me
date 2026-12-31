@@ -40,7 +40,7 @@ a{color:inherit}
 /* Upright: one column. Everything but the board has a fixed height, and the board takes what is left. */
 #app{container-type:size;position:fixed;inset:0 0 var(--cut);padding:var(--top) var(--band) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 #frame{height:100%;display:grid;justify-content:center;align-content:space-evenly;
-  --b:min(100cqw,100cqh - 200px);grid-template-columns:var(--b);
+  --b:min(100cqw,100cqh - 200px);--w:var(--b);grid-template-columns:var(--b);
   grid-template-rows:36px var(--b) 36px 40px 36px 52px;grid-template-areas:"far" "board" "near" "status" "moves" "bar"}
 #far{grid-area:far}#near{grid-area:near}#board{grid-area:board}#status{grid-area:status}#moves,#graph{grid-area:moves}#bar{grid-area:bar}
 .review #moves{display:none}
@@ -61,8 +61,8 @@ a{color:inherit}
 @keyframes think{30%{transform:translateY(-4px)}60%{transform:none}}
 
 /* The board. Squares are drawn once; pieces lie over them and slide. */
-#board{position:relative;width:var(--b);height:var(--b);overflow:hidden;touch-action:none;contain:layout paint}
-.sq{position:absolute;width:12.5%;height:12.5%;background:var(--sq1);color:var(--lbl1);font-size:max(9px,1.9cqmin);font-weight:700;line-height:1}
+#board{position:relative;justify-self:center;width:var(--w);height:var(--b);overflow:hidden;touch-action:none;contain:layout paint}
+.sq{position:absolute;width:var(--cw);height:var(--ch);background:var(--sq1);color:var(--lbl1);font-size:max(9px,1.9cqmin);font-weight:700;line-height:1}
 .sq.d{background:var(--sq2);color:var(--lbl2)}
 .sq.last{background:var(--last1)}.sq.d.last{background:var(--last2)}
 .sq.pick{background:var(--pick1)}.sq.d.pick{background:var(--pick2)}
@@ -75,7 +75,7 @@ a{color:inherit}
 .sq.over{box-shadow:inset 0 0 0 max(3px,.7cqmin) #fff}
 .sq:focus-visible{outline:3px solid #1766E0;outline-offset:-4px;z-index:1}
 .pcs{position:absolute;inset:0;pointer-events:none}
-.pcs>div{position:absolute;width:12.5%;height:12.5%;will-change:transform}
+.pcs>div{position:absolute;width:var(--cw);height:var(--ch);will-change:transform}
 .pcs>div.slide{transition:transform .2s cubic-bezier(.3,.1,.2,1);z-index:2}
 .pcs>div.gone{opacity:0;transition:opacity .12s .1s}
 .pcs>div.lift{z-index:5;transition:none}
@@ -91,11 +91,28 @@ svg.black{--pf:var(--ink-piece);--ps:var(--ink-piece);--pd:#F2E6C6}
 [data-mode=dark] .caps svg.black{--ps:#8F9DC4}
 #arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
 #arrows path{fill:#1766E0;opacity:.78}
-.promo{position:absolute;z-index:7;width:12.5%;display:flex;flex-direction:column;background:var(--card);border-radius:10px;box-shadow:0 8px 30px rgba(15,25,55,.45);overflow:hidden}
+.promo{position:absolute;z-index:7;width:var(--cw);display:flex;flex-direction:column;background:var(--card);border-radius:10px;box-shadow:0 8px 30px rgba(15,25,55,.45);overflow:hidden}
 .promo.up{flex-direction:column-reverse}
 .promo button{aspect-ratio:1;width:100%;display:grid;place-items:center}.promo button svg{width:86%;height:86%}.promo button:active,.promo button:hover{background:var(--press)}
 [data-mode=dark] .promo{--card:#C5CDE2;--press:#fff}
 .veil{position:absolute;inset:0;z-index:6;background:rgba(16,23,43,.45)}
+
+/* The hexagon: 8.5 cells wide and 11 high, in three colors. --h is its width for a height of 1. */
+[data-hex] #frame{--h:.8923;--b:min(100cqw/var(--h),100cqh - 200px);--w:calc(var(--b)*var(--h));grid-template-columns:min(100cqw,max(var(--b),340px))}
+[data-hex] #board{border-radius:0}
+[data-hex]{--dark:color-mix(in srgb,var(--sq2) 74%,#3A2A3E)}
+/* A hair larger than its place, so no seam shows between two cells */
+[data-hex] .sq{width:calc(var(--cw) + .7px);height:calc(var(--ch) + .7px);clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
+[data-hex] .sq.m{background:var(--sq2);color:var(--lbl2)}[data-hex] .sq.d{background:var(--dark)}
+[data-hex] .sq.last{background:var(--last1)}[data-hex] .sq.m.last{background:color-mix(in srgb,var(--last1) 45%,var(--last2))}[data-hex] .sq.d.last{background:var(--last2)}
+[data-hex] .sq.pick{background:var(--pick1)}[data-hex] .sq.m.pick{background:color-mix(in srgb,var(--pick1) 45%,var(--pick2))}[data-hex] .sq.d.pick{background:var(--pick2)}
+[data-hex] .sq.check{background:radial-gradient(circle,#F0503F 25%,#E8764F 80%)}
+[data-hex] .sq .r{left:25%}[data-hex] .sq .f{right:25%}
+[data-hex] .sq.go::after{inset:35% 37%}[data-hex] .sq.go.hit::after{inset:5% 11%}[data-hex] .sq.over{filter:brightness(1.25);box-shadow:none}
+/* A hexagon is lower than it is wide: smaller pieces, each centered by its own drawing, so they keep clear of the one above */
+[data-hex] .pcs>div svg{position:absolute;margin:0;width:80%;height:80%;left:10%;top:10%}[data-hex] .pcs>div svg.p1{top:5.5%}[data-hex] .pcs>div svg.p4{top:8%}[data-hex] .pcs>div svg:is(.p2,.p3,.p6){top:11%}
+[data-hex] .veil{clip-path:polygon(44% 0,56% 0,100% 22.7%,100% 77.3%,56% 100%,44% 100%,0 77.3%,0 22.7%)}
+[data-hex] .band{height:42%}[data-hex] .low .band{bottom:8%}[data-hex] .high .band{top:3%}
 
 .hit .pcs,.hit>.sq{animation:hit .34s .16s}
 @keyframes hit{20%{translate:0 5px}45%{translate:0 -3px}70%{translate:0 2px}}
@@ -110,8 +127,8 @@ svg.black{--pf:var(--ink-piece);--ps:var(--ink-piece);--pd:#F2E6C6}
 .open .band{visibility:visible;clip-path:inset(0);transition:clip-path .38s cubic-bezier(.2,.9,.25,1)}
 .kings{grid-row:1/-1;display:flex;justify-content:center}.kings svg{width:100%;overflow:visible;filter:drop-shadow(0 5px 0 rgba(0,0,0,.25))}.kings svg:not(:only-child){flex:none;width:58%}.kings svg+svg{margin-left:-14%}
 .kings svg.black{--pf:#2B3B68;--ps:#FFF9E8}
-.words{min-width:0;padding-top:4%}.words strong{display:block;font-size:calc(var(--b)*.112);line-height:1.05;font-weight:800;letter-spacing:-.03em;white-space:nowrap}
-.words span{display:block;font-size:max(15px,calc(var(--b)*.036));line-height:1.25;margin-top:.25em}.words em{display:inline-block;font-style:normal;font-weight:700;font-size:max(13px,calc(var(--b)*.028));margin-top:.5em;color:#F2C15A}
+.words{min-width:0;padding-top:4%}.words strong{display:block;font-size:calc(var(--w)*.112);line-height:1.05;font-weight:800;letter-spacing:-.03em;white-space:nowrap}
+.words span{display:block;font-size:max(15px,calc(var(--w)*.036));line-height:1.25;margin-top:.25em}.words em{display:inline-block;font-style:normal;font-weight:700;font-size:max(13px,calc(var(--w)*.028));margin-top:.5em;color:#F2C15A}
 .fin-acts{display:flex;gap:8px;padding-bottom:5.5%}.fin-acts .pill{background:#2E3C66;color:#FFF9E8}.fin-acts .pill.go{background:#F2C15A;color:#17223F}
 .open .kings svg{animation:crown .6s .12s cubic-bezier(.2,1.5,.4,1) backwards}.open .words>*{animation:words .4s .16s cubic-bezier(.2,.9,.3,1) backwards}.open .words>:nth-child(2){animation-delay:.26s}.open .words>:nth-child(3){animation-delay:.36s}.open .fin-acts{animation:words .4s .4s backwards}
 @keyframes crown{from{transform:translateY(60%) scale(.5);opacity:0}}@keyframes words{from{transform:translateY(14px);opacity:0}}
@@ -158,6 +175,8 @@ svg.black{--pf:var(--ink-piece);--ps:var(--ink-piece);--pd:#F2E6C6}
   #far{align-self:end}
   #status{min-height:44px}
 }
+@media (min-width:600px){[data-hex] #frame{--b:min((100cqw - 24px)/var(--h),100cqh - 200px)}}
+@media (min-aspect-ratio:11/10){[data-hex] #frame{--b:min(100cqh - 24px,(100cqw - 24px - 290px)/var(--h));grid-template-columns:var(--w) minmax(0,min(380px,100cqw - var(--w) - 16px))}}
 @media (min-aspect-ratio:11/10) and (max-height:430px){#moves button{height:32px}}
 
 /* Sheets */
@@ -176,6 +195,10 @@ dialog::backdrop{background:rgba(10,16,34,.5)}
 .seg button[aria-pressed=true]{background:var(--on);color:var(--on-ink)}
 .seg svg{width:26px;height:26px}
 [data-mode=dark] .seg svg.black{--ps:#8F9DC4}[data-mode=dark] .seg [aria-pressed=true] svg.black{--ps:var(--ink-piece)}
+.seg svg:not(.piece){width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round}
+.how{display:block;min-height:44px;margin-top:6px;font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.rules p{margin:0 0 12px}.rules ul{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:12px}.rules li{display:flex;gap:12px;align-items:flex-start}.rules li svg{flex:none;width:36px;height:36px}
+[data-mode=dark] .rules svg{--ps:#8F9DC4}
 .note{margin:8px 0 0;min-height:22px;font-size:15px}.note b{font-weight:700}.note span{color:var(--soft)}
 .big{display:block;width:100%;min-height:52px;border-radius:16px;font-weight:700;font-size:17px;background:var(--go);color:var(--go-ink);margin-top:20px}.big:active{opacity:.85}
 .big:disabled{opacity:.4}.big.second{margin-top:10px;background:var(--press);color:var(--ink)}
