@@ -109,6 +109,16 @@ const check = (n, ok, info) => { done++; if (!ok) failed++; console.log(`${ok ? 
         await p.tap('[data-do=done]'); await p.tap('[data-do=menu]'); await p.waitForTimeout(350); const d = await (await p.$('dialog')).boundingBox(); check(`${n}: the menu fits`, d.x >= 0 && d.y >= 0 && d.y + d.height <= size.height + 1 && d.x + d.width <= size.width + 1, d); await p.context().close();
       }
     },
+    async peek() {
+      const go = p => p.$$eval('.sq.go', l => l.map(e => e.dataset.sq).sort().join()), red = p => p.$eval('#board', e => e.classList.contains('peek'));
+      let p = await page({ game: two('e2e4 d7d5'), set: { dots: false } });
+      await tap(p, 'd8'); check('a tap on the other side shows its moves', await go(p) === 'd6,d7' && await red(p) && /Black queen/.test(await say(p)), await go(p));
+      await tap(p, 'd6'); check('and moves nothing', await p.evaluate(() => G.moves.length === 2 && live.turn === 0 && !pickedOn));
+      await tap(p, 'd8', 'd8'); check('a second tap lets go', !(await go(p))); await tap(p, 'a8'); check('a piece that is shut in says so', /no move/.test(await say(p)));
+      await tap(p, 'd5'); check('a pawn shows what it could take', await go(p) === 'd4,e4'); await tap(p, 'e4'); check('then your own piece is picked', await go(p) === 'd5,e5' && !(await red(p))); await tap(p, 'd5'); check('and a tap still takes', await moves(p) === 'e4 d5 exd5');
+      await p.context().close(); p = await page({ game: two('e2e4 e7e5 d1h5 b8c6 h5f7') }); await tap(p, 'f7'); check('the king is never a place to go', !(await go(p)).includes('e8') && (await go(p)).includes('d7')); await p.context().close();
+      p = await page({ game: two('f5f6', { hex: true, start: require('../hex.js').START }) }); await tap(p, 'e1'); await p.waitForTimeout(50); const mv = await go(p); check('it works on the hexagon', await red(p) && mv.length > 0, mv); await shot(p, 'peek-hex'); check('and the position is untouched', await p.evaluate(() => { const q = new Hex.Position(live.fen()); return q.h1 === live.h1 && q.h2 === live.h2 && live.undoStack.length === 1; })); await tap(p, 'g7', 'g5'); check('and play goes on', (await moves(p)).split(' ').length === 2); await p.context().close();
+    },
     async hexagon() {
       const p = await page({ game: two('e2e4') });
       await p.tap('[data-do=new]'); check('the how-to is only there for the hexagon', !(await p.isVisible('.how'))); await p.tap('[data-a=hex][data-v=true]'); await shot(p, 'hex-new'); await p.tap('.how'); await shot(p, 'hex-how'); await p.tap('[data-a=back]');
@@ -135,7 +145,7 @@ const check = (n, ok, info) => { done++; if (!ok) failed++; console.log(`${ok ? 
     }
   };
   const run = async n => { try { await jobs[n](); } catch (e) { check(`${n} ran to its end`, false, e.message.slice(0, 400)); } };
-  await Promise.all([(async () => { await run('play'); await run('special'); })(), (async () => { await run('computer'); await run('files'); })(), run('sizes'), run('hexagon')]); await run('offline');
+  await Promise.all([(async () => { await run('play'); await run('special'); })(), (async () => { await run('computer'); await run('files'); })(), run('sizes'), run('hexagon'), run('peek')]); await run('offline');
   check('no errors on the page', !errors.filter(e => !/ERR_INTERNET_DISCONNECTED/.test(e)).length, errors);
   await browser.close(); server.close(); console.log(`\n${done - failed}/${done} checks passed`); process.exit(failed ? 1 : 0);
 })();

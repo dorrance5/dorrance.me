@@ -71,7 +71,9 @@ a{color:inherit}
 .nocoord .sq span{display:none}
 .sq.go::after{content:"";position:absolute;inset:35%;border-radius:50%;background:#17223F;opacity:.3}
 .sq.go.hit::after{inset:3%;background:none;border:max(4px,.9cqmin) solid #17223F}
-.nodots .sq.go::after{display:none}
+.nodots:not(.peek) .sq.go::after{display:none}
+/* Looking at a piece that can't be moved now */
+.peek .sq.go::after{background:#C2281D;opacity:.75}.peek .sq.go.hit::after{background:none;border-color:#C2281D}
 .sq.over{box-shadow:inset 0 0 0 max(3px,.7cqmin) #fff}
 .sq:focus-visible{outline:3px solid #1766E0;outline-offset:-4px;z-index:1}
 .pcs{position:absolute;inset:0;pointer-events:none}

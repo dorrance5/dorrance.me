@@ -27,7 +27,7 @@ const online = () => G.mode === 'net' && !G.net.gone;
 
 let G, live, T;          // the game, its last position, and per move: { san, cap, name, board, turn, check }
 let ply = 0;             // the move that shows (0 = before the first)
-let picked = 0, targets = [], pickedOn = false, hint = null, reviewing = false, progress = null, justFell = false, endsNow = false, finale = null;
+let picked = 0, targets = [], pickedOn = false, peek = false, hint = null, reviewing = false, progress = null, justFell = false, endsNow = false, finale = null;
 
 const snap = san => {
   const u = live.undoStack.at(-1);
@@ -227,10 +227,19 @@ function arrow(u) {
   const L = Math.hypot(x2 - x1, y2 - y1), dx = (x2 - x1) / L, dy = (y2 - y1) / L, p = (a, w) => `${(x1 + dx * a - dy * w).toFixed(3)} ${(y1 + dy * a + dx * w).toFixed(3)}`, e = L - .12, a = L < 1.5 ? .05 : .3;
   return `<path d="M${p(a, .09)}L${p(e - .36, .09)}L${p(e - .36, .25)}L${p(e, 0)}L${p(e - .36, -.25)}L${p(e - .36, -.09)}L${p(a, -.09)}z"/>`;
 }
-function clearPick() { pickedOn = false; targets = []; closePromo(); }
-function pick(s) { pickedOn = true; picked = s; targets = live.moves().filter(m => mFrom(m) === s); hint = null; }
+function clearPick() { pickedOn = peek = false; targets = []; closePromo(); }
+function pick(s) { pickedOn = true; peek = false; picked = s; targets = live.moves().filter(m => mFrom(m) === s); hint = null; }
+// Where a piece could go that can't be moved now: the other side's, or your own while you wait. Only to look at.
+const canPeek = s => live.board[s] && !G.over && !G.net?.gone && !reviewing && ply === G.moves.length;
+function look(s) {
+  const other = live.board[s] >> 3 !== live.turn; clearPick(); hint = null; pickedOn = peek = true; picked = s;
+  if (other) live.makeNull();
+  targets = live.moves().filter(m => mFrom(m) === s && (live.board[mTo(m)] & 7) !== 6);
+  if (other) live.unmakeNull();
+}
 const mine = s => myTurn() && live.board[s] && live.board[s] >> 3 === live.turn;
 function tryMove(t, opt) {
+  if (peek) return false;
   const l = targets.filter(m => mTo(m) === t); if (!l.length) return false;
   if (l.length > 1) { askPromo(l, opt); return true; }
   commit(l[0], opt); return true;
@@ -258,7 +267,8 @@ board.addEventListener('pointerdown', e => {
   if (finale) { if (e.target.closest('.band')) return; endFinale(); return paint(); }
   // iOS opens the sound only inside a touch
   wake();
-  if (pickedOn && targets.some(m => mTo(m) === s)) { tryMove(s); return; }
+  if (pickedOn && !peek && targets.some(m => mTo(m) === s)) { tryMove(s); return; }
+  if (!mine(s) && canPeek(s) && !(peek && picked === s)) { look(s); return paint(); }
   if (!mine(s)) { if (pickedOn || hint) { hint = null; clearPick(); paint(); } else if (!G.over && !reviewing && ply < G.moves.length) toast('This is an earlier move. Tap Next to go forward.'); return; }
   const was = pickedOn && picked === s; pick(s); drag = { s, was, id: e.pointerId, x: e.clientX, y: e.clientY, el: els.get(s).el, on: false, over: -1, touch: e.pointerType !== 'mouse' };
   try { board.setPointerCapture(e.pointerId); } catch {}
@@ -286,7 +296,7 @@ board.addEventListener('keydown', e => {
   const cell = e.target.closest('.sq'); if (!cell) return;
   let s = R.square(cell.dataset.sq); const k = flipped() ? -1 : 1, up = G.hex ? 11 : 16, d = { ArrowUp: up * k, ArrowDown: -up * k, ArrowRight: k, ArrowLeft: -k }[e.key];
   if (d) { e.preventDefault(); e.stopPropagation(); if (sqEls.has(s + d) && Math.abs(xy(s + d)[0] - xy(s)[0]) <= 1) { focusSq = s + d; sqEls.forEach((el, q) => el.tabIndex = q === focusSq ? 0 : -1); sqEls.get(focusSq).focus(); } return; }
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); wake(); if (pickedOn && tryMove(s)) return; if (mine(s) && !(pickedOn && picked === s)) pick(s); else clearPick(); paint(); }
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); wake(); if (pickedOn && tryMove(s)) return; if (pickedOn && picked === s) clearPick(); else if (mine(s)) pick(s); else if (canPeek(s)) look(s); else clearPick(); paint(); }
 });
 
 /* Review: how likely White is to win at each move, and what the engine would have played */
@@ -384,7 +394,8 @@ function paintStatus() {
   }
   else {
     const t = T[n], turn = job?.kind === 'think' ? 'Looking for a good move' : G.mode === 'cpu' ? t.turn === G.side ? 'Your move' : 'The computer is thinking' : G.mode === 'net' ? !link?.up ? 'Connecting' : t.turn === G.side ? 'Your move' : G.net.full ? 'Waiting for your opponent' : 'Waiting for someone to join' : `${G.names?.[t.turn] || SIDE[t.turn]} to move`;
-    say = hint ? `Try <b>${sanOf(n, hint)}</b>` : `${t.check >= 0 ? '<b class="bad">Check.</b> ' : ''}${esc(turn)}${t.name ? `<br>${t.name}` : ''}`;
+    const p = peek && live.board[picked], c = new Set(targets.map(mTo)).size;
+    say = p ? `<b>${SIDE[p >> 3]} ${NAMES[p & 7]}.</b> ${c ? `Could go to ${c} place${c > 1 ? 's' : ''}` : 'It has no move'}` : hint ? `Try <b>${sanOf(n, hint)}</b>` : `${t.check >= 0 ? '<b class="bad">Check.</b> ' : ''}${esc(turn)}${t.name ? `<br>${t.name}` : ''}`;
     if (online() && !G.net.full) acts = '<button class="pill go" data-do="invite">Invite</button>';
   }
   document.title = online() && myTurn() ? 'Your move · Chess' : 'Chess';
@@ -422,7 +433,7 @@ function paintBar() {
 function paintReview() { paintGraph(); paintStatus(); }
 function paint(o = {}) {
   if (finale && (!G.over || reviewing || ply !== G.moves.length)) endFinale();
-  document.body.classList.toggle('review', reviewing); board.className = (S.coords ? '' : 'nocoord ') + (S.dots ? '' : 'nodots');
+  document.body.classList.toggle('review', reviewing); board.className = (S.coords ? '' : 'nocoord ') + (S.dots ? '' : 'nodots') + (peek ? ' peek' : '');
   const f = flipped() ? 1 : 0; paintBoard(o.hint); player($('#near'), f); player($('#far'), f ^ 1); paintStatus(); paintMoves(); paintGraph(); paintBar();
   if (endsNow) { endsNow = false; if (G.over && ply === G.moves.length && G.over.why !== 'given') { playFinale(); paintStatus(); } }
 }
